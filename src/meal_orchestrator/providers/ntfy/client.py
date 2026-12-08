@@ -15,7 +15,7 @@ from meal_orchestrator.retries import is_transient_http_error, with_retries
 
 logger = logging.getLogger(__name__)
 
-_BASE_URL = "https://orion-api.ntfy.pl/api/v2.0/diet-menu/{date}"
+_BASE_URL = "https://orion-api.ntfy.pl/api/v3.0/diet-menu/{date}"
 _EXPANSIONS = "diet_variant_meal_types,simple_products"
 
 # Timeout for a single HTTP request in seconds.
@@ -29,6 +29,7 @@ _BACKOFF_FACTOR = 2.0
 
 def _build_headers() -> dict[str, str]:
     return {
+        "Accept": "application/json",
         "Api-Language": "pl",
         "Trace-Id": str(uuid.uuid4()),
         "Origin": "https://ntfy.pl",
@@ -53,10 +54,12 @@ def _fetch_day_raw(date_str: str, offer_id: int | str) -> dict[str, Any]:
         with urllib.request.urlopen(req, timeout=_REQUEST_TIMEOUT) as response:
             body = response.read().decode("utf-8")
     except urllib.error.HTTPError as exc:
+        # A missing menu is a 200 with empty results; a 404 means the endpoint
+        # itself is gone (API change), which must fail the run, not look like
+        # an ordinary menu-unavailable week.
         if exc.code == 404:
-            raise MenuUnavailableError(
-                f"ntfy: menu not found for date={date_str} offer_id={offer_id}"
-            ) from exc
+            detail = exc.read().decode("utf-8", errors="replace")[:300] if exc.fp else ""
+            raise RuntimeError(f"ntfy: endpoint not found (HTTP 404) url={url}: {detail}") from exc
         raise
 
     try:

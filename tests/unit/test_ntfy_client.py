@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 import json
 import urllib.error
 import urllib.request
@@ -66,14 +67,19 @@ class TestNtfyClientFetchWeekRaw:
             with pytest.raises(MenuUnavailableError):
                 client.fetch_week_raw(date(2026, 6, 29), date(2026, 6, 29), offer_id=6)
 
-    def test_raises_menu_unavailable_on_404(self) -> None:
+    def test_404_is_a_failure_not_menu_unavailable(self) -> None:
         http_error = urllib.error.HTTPError(
-            url="https://example.com", code=404, msg="Not Found", hdrs={}, fp=None  # type: ignore[arg-type]
+            url="https://example.com", code=404, msg="Not Found", hdrs={},  # type: ignore[arg-type]
+            fp=io.BytesIO(b'{"message":"No route found"}'),
         )
         with patch("urllib.request.urlopen", side_effect=http_error):
             client = NtfyClient()
-            with pytest.raises(MenuUnavailableError):
+            with pytest.raises(RuntimeError) as exc_info:
                 client.fetch_week_raw(date(2026, 6, 29), date(2026, 6, 29), offer_id=6)
+
+        assert not isinstance(exc_info.value, MenuUnavailableError)
+        assert "No route found" in str(exc_info.value)
+        assert "diet-menu/2026-06-29" in str(exc_info.value)
 
     def test_retries_on_500_and_eventually_succeeds(self) -> None:
         http_500 = urllib.error.HTTPError(
