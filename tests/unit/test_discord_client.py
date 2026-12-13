@@ -9,6 +9,7 @@ import pytest
 from meal_orchestrator.delivery.discord import DiscordWebhookClient
 from meal_orchestrator.domain import DiscordMessage
 from meal_orchestrator.retries import RetryError
+from meal_orchestrator.secrets import MissingSecretError
 
 _WEBHOOK_ENV = "DISCORD_TEST_WEBHOOK_URL"
 _WEBHOOK_URL = "https://discord.com/api/webhooks/123/abc"
@@ -67,12 +68,12 @@ class TestDiscordWebhookClientNotify:
         assert embed["description"] == msg.description
         assert embed["color"] == msg.color
 
-    def test_raises_key_error_when_env_not_set(self) -> None:
+    def test_raises_when_secret_not_set(self) -> None:
         client = DiscordWebhookClient()
         msg = DiscordMessage(
             webhook_env="MISSING_DISCORD_ENV", title="T", description="D", color=0
         )
-        with pytest.raises(KeyError):
+        with pytest.raises(MissingSecretError):
             client.notify(msg)
 
     def test_retries_on_429_and_succeeds(self, monkeypatch: pytest.MonkeyPatch) -> None:

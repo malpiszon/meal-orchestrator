@@ -96,8 +96,8 @@ def notify_capability_check_failed(
     model: str,
     error: Exception,
 ) -> None:
-    webhook_env = app_config.delivery.operational_discord_webhook_env
-    if dry_run or not webhook_env or not get_secret(webhook_env):
+    webhook_env = ops_webhook_env(app_config)
+    if dry_run or webhook_env is None:
         return
     notify_safely(
         discord_client,

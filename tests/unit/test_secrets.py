@@ -120,7 +120,6 @@ class TestRequireSecret:
         with pytest.raises(MissingSecretError) as excinfo:
             require_secret(_NAME)
         assert _NAME in str(excinfo.value)
-        assert isinstance(excinfo.value, KeyError)
 
     def test_unreadable_file_raises_with_path(self, secrets_dir: Path) -> None:
         (secrets_dir / "example_api_key").mkdir()

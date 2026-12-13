@@ -28,26 +28,29 @@ DEFAULT_SECRETS_DIR = "/run/secrets"
 _NAME_PATTERN = re.compile(r"[A-Za-z0-9_]+")
 
 
-class MissingSecretError(KeyError):
-    def __init__(self, name: str) -> None:
-        super().__init__(name)
+class SecretError(Exception):
+    """Base for secret lookup failures. Messages name the secret, never its value."""
+
+    def __init__(self, name: str, message: str) -> None:
+        super().__init__(message)
         self.name = name
 
-    def __str__(self) -> str:
-        return f"secret {self.name} is not set (no file in the secrets dir, no env var)"
+
+class MissingSecretError(SecretError):
+    def __init__(self, name: str) -> None:
+        super().__init__(name, f"secret {name} is not set (no file in the secrets dir, no env var)")
 
 
-class UnreadableSecretError(RuntimeError):
+class UnreadableSecretError(SecretError):
     """A secret file exists but can't be read. The message never holds the value:
     only the error type, since e.g. a UnicodeDecodeError's text quotes a byte of it."""
 
     def __init__(self, name: str, path: Path, cause: Exception) -> None:
-        super().__init__(f"secret {name}: cannot read {path} ({type(cause).__name__})")
-        self.name = name
+        super().__init__(name, f"secret {name}: cannot read {path} ({type(cause).__name__})")
         self.path = path
 
 
-def secret_file_path(name: str) -> Path:
+def _secret_file_path(name: str) -> Path:
     if not _NAME_PATTERN.fullmatch(name):
         raise ValueError(f"invalid secret name {name!r}: use only letters, digits and _")
     return Path(os.environ.get(SECRETS_DIR_ENV, DEFAULT_SECRETS_DIR)) / name.lower()
@@ -56,7 +59,7 @@ def secret_file_path(name: str) -> Path:
 def _read_secret(name: str) -> str | None:
     """The secret's value, or None if unset. An existing file wins, even when empty
     (then unset, without falling back to the environment)."""
-    path = secret_file_path(name)
+    path = _secret_file_path(name)
     try:
         value = path.read_text(encoding="utf-8").strip()
     except FileNotFoundError:
