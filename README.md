@@ -146,7 +146,10 @@ then as an environment variable:
    The secrets dir is `$MEAL_ORCHESTRATOR_SECRETS_DIR`, default `/run/secrets`
    (Docker's secrets location; mount a Kubernetes Secret volume there). Surrounding
    whitespace is stripped. If the file exists it wins, even when empty (then
-   the secret counts as unset); a file that can't be read fails the run.
+   the secret counts as unset). A file that exists but can't be read stops
+   the run with an error for `OPENROUTER_API_KEY`; for an optional secret it
+   logs a warning and that feature is skipped, as if the secret were absent.
+   Secret names may contain only letters, digits and `_`.
    Values from files are never copied into the process environment.
 2. Otherwise the environment variable with the name as given, e.g.
    `OPENROUTER_API_KEY`.
