@@ -50,10 +50,17 @@ class UnreadableSecretError(SecretError):
         self.path = path
 
 
+def is_valid_secret_name(name: str) -> bool:
+    """Letters, digits and _ only, so a name can't point outside the secrets dir."""
+    return _NAME_PATTERN.fullmatch(name) is not None
+
+
 def _secret_file_path(name: str) -> Path:
-    if not _NAME_PATTERN.fullmatch(name):
+    if not is_valid_secret_name(name):
         raise ValueError(f"invalid secret name {name!r}: use only letters, digits and _")
-    return Path(os.environ.get(SECRETS_DIR_ENV, DEFAULT_SECRETS_DIR)) / name.lower()
+    # `or`, not a get() default: an empty value would make the path relative to the cwd.
+    secrets_dir = os.environ.get(SECRETS_DIR_ENV) or DEFAULT_SECRETS_DIR
+    return Path(secrets_dir) / name.lower()
 
 
 def _read_secret(name: str) -> str | None:

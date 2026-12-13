@@ -104,6 +104,15 @@ class TestGetSecret:
         monkeypatch.setenv(_NAME, "from-env")
         assert get_secret(_NAME) is None
 
+    def test_empty_secrets_dir_env_means_default_not_cwd(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        (tmp_path / "example_api_key").write_text("from-cwd", encoding="utf-8")
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.setenv("MEAL_ORCHESTRATOR_SECRETS_DIR", "")
+        monkeypatch.setenv(_NAME, "from-env")
+        assert get_secret(_NAME) == "from-env"
+
     @pytest.mark.parametrize("name", ["../../etc/hostname", "a/b", "", "A-B", "a.b"])
     def test_rejects_names_outside_the_pattern(self, name: str) -> None:
         with pytest.raises(ValueError, match="invalid secret name"):
