@@ -9,7 +9,12 @@ from meal_orchestrator.config import load_app_config, load_users_config
 from meal_orchestrator.domain import WorkflowStatus
 from meal_orchestrator.observability import configure_logging
 from meal_orchestrator.orchestrator import RunOptions, RunOrchestrator
-from meal_orchestrator.secrets import MissingSecretError, UnreadableSecretError, require_secret
+from meal_orchestrator.secrets import (
+    InvalidSecretError,
+    MissingSecretError,
+    UnreadableSecretError,
+    require_secret,
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -38,7 +43,7 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 2
-    except UnreadableSecretError as exc:
+    except (UnreadableSecretError, InvalidSecretError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     configure_logging(args.log_level)

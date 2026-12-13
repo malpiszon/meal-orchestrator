@@ -50,6 +50,15 @@ class UnreadableSecretError(SecretError):
         self.path = path
 
 
+class InvalidSecretError(SecretError):
+    """A secret's value holds a control character, e.g. a line break inside it. Checked
+    here because the HTTP header and URL checks would quote the whole value in their
+    error message."""
+
+    def __init__(self, name: str, source: str) -> None:
+        super().__init__(name, f"secret {name} from {source} contains a control character")
+
+
 def is_valid_secret_name(name: str) -> bool:
     """Letters, digits and _ only, so a name can't point outside the secrets dir."""
     return _NAME_PATTERN.fullmatch(name) is not None
@@ -69,18 +78,24 @@ def _read_secret(name: str) -> str | None:
     path = _secret_file_path(name)
     try:
         value = path.read_text(encoding="utf-8").strip()
+        source = str(path)
     except FileNotFoundError:
         value = os.environ.get(name)
+        source = "the environment"
     except (OSError, UnicodeDecodeError) as exc:
-        raise UnreadableSecretError(name, path, exc) from exc
+        # `from None`: a chained cause would put e.g. a UnicodeDecodeError's text,
+        # which quotes a byte of the secret, into logged tracebacks.
+        raise UnreadableSecretError(name, path, exc) from None
+    if value and not value.isprintable():
+        raise InvalidSecretError(name, source)
     return value or None
 
 
 def get_secret(name: str) -> str | None:
-    """For optional features: None when unset or when its file can't be read."""
+    """For optional features: None when unset, unreadable or invalid."""
     try:
         return _read_secret(name)
-    except UnreadableSecretError as exc:
+    except (UnreadableSecretError, InvalidSecretError) as exc:
         logger.warning("%s; treating it as not set", exc)
         return None
 

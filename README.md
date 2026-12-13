@@ -149,6 +149,8 @@ then as an environment variable:
    the secret counts as unset). A file that exists but can't be read stops
    the run with an error for `OPENROUTER_API_KEY`; for an optional secret it
    logs a warning and that feature is skipped, as if the secret were absent.
+   A value with a control character inside it (e.g. a line break), from a
+   file or the environment, is treated the same way.
    Secret names may contain only letters, digits and `_` (checked when the
    config loads).
    Values from files are never copied into the process environment.

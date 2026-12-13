@@ -16,6 +16,7 @@ from meal_orchestrator.domain.models import RunContext
 from meal_orchestrator.ops_notifications import ops_webhook_env
 from meal_orchestrator.orchestrator import RunOrchestrator
 from meal_orchestrator.secrets import (
+    InvalidSecretError,
     MissingSecretError,
     UnreadableSecretError,
     get_secret,
@@ -94,6 +95,30 @@ class TestGetSecret:
         assert get_secret(_NAME) is None
         assert "UnicodeDecodeError" in caplog.text
         assert "0xff" not in caplog.text
+
+    def test_unreadable_error_does_not_chain_the_cause(self, secrets_dir: Path) -> None:
+        (secrets_dir / "example_api_key").write_bytes(b"ab\xffcd")
+        with pytest.raises(UnreadableSecretError) as excinfo:
+            require_secret(_NAME)
+        assert excinfo.value.__cause__ is None
+        assert excinfo.value.__suppress_context__
+
+    @pytest.mark.parametrize("value", ["sk-SENTINEL\nrest", "sk-SENTINEL\rrest", "a\x00b"])
+    def test_control_character_in_file_is_rejected_without_the_value(
+        self, secrets_dir: Path, caplog: pytest.LogCaptureFixture, value: str
+    ) -> None:
+        (secrets_dir / "example_api_key").write_text(value, encoding="utf-8")
+        with pytest.raises(InvalidSecretError) as excinfo:
+            require_secret(_NAME)
+        assert "SENTINEL" not in str(excinfo.value)
+        assert get_secret(_NAME) is None
+        assert "control character" in caplog.text
+        assert "SENTINEL" not in caplog.text
+
+    def test_control_character_in_env_is_rejected(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv(_NAME, "sk-SENTINEL\nrest")
+        with pytest.raises(InvalidSecretError, match="from the environment"):
+            require_secret(_NAME)
 
     def test_unreadable_secrets_dir_does_not_fall_back_to_env(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
