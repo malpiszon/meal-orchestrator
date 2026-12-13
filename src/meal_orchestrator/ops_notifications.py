@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import urllib.error
 from datetime import date
 
@@ -11,6 +10,7 @@ from meal_orchestrator.delivery import DiscordClient
 from meal_orchestrator.delivery.discord import COLOR_ERROR, COLOR_SUCCESS, COLOR_WARNING
 from meal_orchestrator.domain import DiscordMessage, WorkflowResult, WorkflowStatus
 from meal_orchestrator.retries import RetryError
+from meal_orchestrator.secrets import get_secret
 from meal_orchestrator.worker_pool import NotifyOps
 
 logger = logging.getLogger(__name__)
@@ -37,13 +37,13 @@ def notify_safely(
 
 
 def ops_webhook_env(app_config: AppConfig) -> str | None:
-    """The operational Discord webhook's env var name if it's configured and
+    """The operational Discord webhook's secret name if it's configured and
     actually set, else None — the one place that answers "can an ops-level
     notification be sent right now", shared by every ops notifier (per-user,
     batch summary, batch fallback) so the check can't drift between them.
     """
     webhook_env = app_config.delivery.operational_discord_webhook_env
-    return webhook_env if webhook_env and os.environ.get(webhook_env) else None
+    return webhook_env if webhook_env and get_secret(webhook_env) else None
 
 
 def build_ops_notifier(
@@ -67,7 +67,7 @@ def build_ops_notifier(
         if webhook_env is None:
             if configured_webhook_env:
                 logger.info(
-                    "operational discord notification skipped: env var not set",
+                    "operational discord notification skipped: secret not set",
                     extra={
                         "run_id": run_id,
                         "user_id": user_id,
@@ -96,8 +96,8 @@ def notify_capability_check_failed(
     model: str,
     error: Exception,
 ) -> None:
-    webhook_env = app_config.delivery.operational_discord_webhook_env
-    if dry_run or not webhook_env or not os.environ.get(webhook_env):
+    webhook_env = ops_webhook_env(app_config)
+    if dry_run or webhook_env is None:
         return
     notify_safely(
         discord_client,

@@ -21,6 +21,7 @@ from meal_orchestrator.config.models import (
     UserConfig,
 )
 from meal_orchestrator.domain import PurchasedMeal
+from meal_orchestrator.secrets import is_valid_secret_name
 
 
 class ConfigError(ValueError):
@@ -59,8 +60,9 @@ def load_app_config(path: Path) -> AppConfig:
         default_provider=_required(data, "providers", "default"),
         delivery=DeliveryConfig(
             email_from=_required(data, "delivery", "email_from"),
-            operational_discord_webhook_env=_optional(
-                data, "delivery", "operational_discord_webhook_env"
+            operational_discord_webhook_env=_secret_name(
+                _optional(data, "delivery", "operational_discord_webhook_env"),
+                "delivery.operational_discord_webhook_env",
             ),
             mo_web=_parse_mo_web(_optional(data, "delivery", "mo_web")),
         ),
@@ -228,7 +230,7 @@ def _parse_mo_web(raw: Any) -> MoWebDeliveryConfig | None:
         )
     return MoWebDeliveryConfig(
         url=url,
-        token_env=token_env,
+        token_env=_secret_name(token_env, "delivery.mo_web.token_env"),
         timeout_seconds=_positive_int(
             raw.get("timeout_seconds", MoWebDeliveryConfig.timeout_seconds),
             "delivery.mo_web.timeout_seconds",
@@ -266,10 +268,9 @@ def _parse_user(raw_user: dict[str, Any]) -> UserConfig:
             if raw_user.get("discord_user_id") is not None
             else None
         ),
-        discord_webhook_env=(
-            str(raw_user["discord_webhook_env"])
-            if raw_user.get("discord_webhook_env") is not None
-            else None
+        discord_webhook_env=_secret_name(
+            raw_user.get("discord_webhook_env"),
+            f"users[{raw_user.get('id', '<unknown>')}].discord_webhook_env",
         ),
         prompt_file=Path(_field(raw_user, "prompt_file")),
         purchased_meals=[
@@ -296,6 +297,16 @@ def _required(data: dict[str, Any], section: str, key: str) -> Any:
     if value is None:
         raise ConfigError(f"missing required configuration value: {section}.{key}")
     return value
+
+
+def _secret_name(value: Any, field_name: str) -> str | None:
+    """A configured secret name; empty or absent means the feature is off."""
+    if value is None or value == "":
+        return value
+    name = str(value)
+    if not is_valid_secret_name(name):
+        raise ConfigError(f"{field_name} must contain only letters, digits and _: {name!r}")
+    return name
 
 
 def _optional(data: dict[str, Any], section: str, key: str) -> Any:

@@ -2,12 +2,12 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 
 from meal_orchestrator import USER_AGENT
 from meal_orchestrator.domain import EmailMessage
 from meal_orchestrator.http import post_json
 from meal_orchestrator.retries import is_transient_http_error, with_retries
+from meal_orchestrator.secrets import require_secret
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +29,7 @@ class ResendEmailClient:
         self._timeout_seconds = timeout_seconds
 
     def send(self, message: EmailMessage, idempotency_key: str) -> None:
-        api_key = self._api_key if self._api_key is not None else os.environ["RESEND_API_KEY"]
+        api_key = self._api_key if self._api_key is not None else require_secret("RESEND_API_KEY")
         payload: dict[str, object] = {
             "from": message.from_address,
             "to": [message.to],

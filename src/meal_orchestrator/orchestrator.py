@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-import os
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
@@ -32,6 +31,7 @@ from meal_orchestrator.domain import (
 from meal_orchestrator.llm import OpenRouterClient, assert_structured_output_supported
 from meal_orchestrator.ops_notifications import build_ops_notifier, notify_capability_check_failed
 from meal_orchestrator.providers import ProviderAdapter, build_provider_adapter
+from meal_orchestrator.secrets import get_secret
 from meal_orchestrator.worker_pool import NotifyOps
 from meal_orchestrator.workflow import (
     PendingUser,
@@ -229,7 +229,7 @@ class RunOrchestrator:
         if self.email_client_override is not None:
             email_client = self.email_client_override
         else:
-            email_client = ResendEmailClient() if os.environ.get("RESEND_API_KEY") else None
+            email_client = ResendEmailClient() if get_secret("RESEND_API_KEY") else None
         llm_client = self.llm_client_override or OpenRouterClient(
             max_retries=self.app_config.llm.max_retries,
             auto_router=self.app_config.llm.auto_router,
@@ -254,10 +254,10 @@ class RunOrchestrator:
         config = self.app_config.delivery.mo_web
         if config is None:
             return None
-        token = os.environ.get(config.token_env)
+        token = get_secret(config.token_env)
         if not token:
             logger.warning(
-                "mo-web delivery disabled for this run: env var %s is not set (url=%s)",
+                "mo-web delivery disabled for this run: secret %s is not set (url=%s)",
                 config.token_env,
                 config.url,
                 extra={"run_id": run_id, "step": "mo_web"},

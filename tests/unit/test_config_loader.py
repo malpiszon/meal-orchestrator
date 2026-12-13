@@ -791,3 +791,33 @@ def test_mo_web_config_rejects_non_positive_timeout(tmp_path) -> None:
             "    token_env: MO_WEB_TOKEN\n"
             "    timeout_seconds: 0\n",
         )
+
+
+@pytest.mark.parametrize("name", ["MO-WEB-TOKEN", "../token", "a.b"])
+def test_mo_web_config_rejects_invalid_token_env(tmp_path, name: str) -> None:
+    with pytest.raises(ConfigError, match="delivery.mo_web.token_env"):
+        _load_with_mo_web(
+            tmp_path,
+            f"    enabled: true\n    url: https://mo-web.example.com/\n    token_env: {name}\n",
+        )
+
+
+def test_rejects_invalid_operational_webhook_env(tmp_path) -> None:
+    path = tmp_path / "app.yaml"
+    path.write_text(
+        _base_app_yaml().replace("DISCORD_OPS_WEBHOOK_URL", "DISCORD-OPS"), encoding="utf-8"
+    )
+    with pytest.raises(ConfigError, match="delivery.operational_discord_webhook_env"):
+        load_app_config(path)
+
+
+def test_rejects_invalid_user_discord_webhook_env(tmp_path) -> None:
+    path = tmp_path / "users.yaml"
+    path.write_text(
+        Path("config/users.example.yaml")
+        .read_text(encoding="utf-8")
+        .replace("DISCORD_EXAMPLE_WEBHOOK_URL", "discord/example"),
+        encoding="utf-8",
+    )
+    with pytest.raises(ConfigError, match=r"users\[example\].discord_webhook_env"):
+        load_users_config(path)

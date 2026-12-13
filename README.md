@@ -95,7 +95,8 @@ instead of treating it as an error.
 
 ```
 src/meal_orchestrator/
-  cli.py            entrypoint: argument parsing, env var checks
+  cli.py            entrypoint: argument parsing, required-secret check
+  secrets.py        secret lookup: mounted file first, env var fallback
   orchestrator.py    run-level orchestration: user selection, target week, sequential menu fetch then bounded-parallel remainder, operational notifications
   workflow.py         per-user workflow: fetch -> normalize -> prompt -> LLM -> email -> Discord
   batch_coordinator.py OpenRouter batch subsystem: submit/resume, run lock, poll-with-timeout-fallback, per-row delivery
@@ -138,7 +139,26 @@ Copy the example files and edit them:
   personal context and preferences, in any language); copy it to
   `prompts/<user>.local.md` and point that user's `prompt_file` at it.
 
-Secrets are read from environment variables, never from YAML:
+Secrets never come from YAML. Each one is looked up by name, first as a file,
+then as an environment variable:
+
+1. `<secrets dir>/<name lower-cased>`, e.g. `/run/secrets/openrouter_api_key`.
+   The secrets dir is `$MEAL_ORCHESTRATOR_SECRETS_DIR`, default `/run/secrets`
+   (Docker's secrets location; mount a Kubernetes Secret volume there). Surrounding
+   whitespace is stripped. If the file exists it wins, even when empty (then
+   the secret counts as unset). A file that exists but can't be read stops
+   the run with an error for `OPENROUTER_API_KEY`; for an optional secret it
+   logs a warning and that feature is skipped, as if the secret were absent.
+   A value with a control character inside it (e.g. a line break), from a
+   file or the environment, is treated the same way.
+   Secret names may contain only letters, digits and `_` (checked when the
+   config loads).
+   Values from files are never copied into the process environment.
+2. Otherwise the environment variable with the name as given, e.g.
+   `OPENROUTER_API_KEY`.
+
+Config fields ending in `_env` (`token_env`, `discord_webhook_env`,
+`operational_discord_webhook_env`) hold such a secret name. The secrets:
 
 - `OPENROUTER_API_KEY` — required; the process exits before doing anything
   else if it's missing.
@@ -276,7 +296,7 @@ manual trigger; see `.github/workflows/auto-release.yml`.
   workflow on exhaustion; Discord notifications and mo-web delivery are
   best-effort and never block or fail a run (a failed mo-web delivery sends
   an ops alert; `mo_web_payload.json` in the user's artifacts can be re-POSTed).
-- **File-based configuration.** YAML plus environment variables for secrets;
+- **File-based configuration.** YAML, plus secret files or environment variables;
   no database — adequate for a small, fixed set of users on a weekly
   schedule.
 - **English-only messaging for now.** Logs and Discord messages are English
