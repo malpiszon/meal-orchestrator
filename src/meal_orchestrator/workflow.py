@@ -3,7 +3,6 @@ from __future__ import annotations
 import functools
 import json
 import logging
-import os
 import threading
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -43,6 +42,7 @@ from meal_orchestrator.providers import (
 from meal_orchestrator.rendering.html import render_html
 from meal_orchestrator.rendering.labels import SUBJECT_EMOJI, format_date_range
 from meal_orchestrator.rendering.plain_text import render_plain_text
+from meal_orchestrator.secrets import get_secret
 from meal_orchestrator.worker_pool import NotifyOps, run_pool
 
 logger = logging.getLogger(__name__)
@@ -690,8 +690,8 @@ def _discord_disabled_reason(run_context: RunContext, user: UserConfig) -> str |
         return "dry run"
     if not user.discord_webhook_env or not user.discord_user_id:
         return "not configured"
-    if not os.environ.get(user.discord_webhook_env):
-        return "env var not set"
+    if not get_secret(user.discord_webhook_env):
+        return "secret not set"
     return None
 
 

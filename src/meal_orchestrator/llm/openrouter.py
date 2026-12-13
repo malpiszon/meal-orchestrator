@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import urllib.error
 from collections.abc import Callable
 from typing import Any
@@ -24,6 +23,7 @@ from meal_orchestrator.llm.openrouter_common import (
     response_structured,
 )
 from meal_orchestrator.retries import RetryError, is_transient_http_error, with_retries
+from meal_orchestrator.secrets import require_secret
 
 __all__ = [
     "EmptyLlmResponseError",
@@ -56,7 +56,7 @@ class OpenRouterClient:
         auto_router: AutoRouterConfig | None = None,
         reasoning_effort: str | None = None,
     ) -> None:
-        self._api_key = api_key if api_key is not None else os.environ["OPENROUTER_API_KEY"]
+        self._api_key = api_key if api_key is not None else require_secret("OPENROUTER_API_KEY")
         self._max_retries = max_retries
         self._auto_router = auto_router
         self._reasoning_effort = reasoning_effort

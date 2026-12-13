@@ -2,10 +2,10 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 from typing import Any
 
 from meal_orchestrator.http import get_json
+from meal_orchestrator.secrets import require_secret
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +30,7 @@ def assert_structured_output_supported(
     still select a provider that silently ignores response_format for a given
     request, which is why generate() also validates every actual response.
     """
-    api_key = api_key if api_key is not None else os.environ["OPENROUTER_API_KEY"]
+    api_key = api_key if api_key is not None else require_secret("OPENROUTER_API_KEY")
     raw = get_json(
         _MODELS_API_URL,
         headers={"Authorization": f"Bearer {api_key}"},

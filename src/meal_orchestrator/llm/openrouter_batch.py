@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import time
 import urllib.error
 from dataclasses import dataclass
@@ -18,6 +17,7 @@ from meal_orchestrator.llm.openrouter_common import (
     parse_batch_completion,
 )
 from meal_orchestrator.retries import with_retries
+from meal_orchestrator.secrets import require_secret
 
 logger = logging.getLogger(__name__)
 
@@ -191,5 +191,5 @@ def parse_batch_results(
 
 
 def _headers(api_key: str | None) -> dict[str, str]:
-    key = api_key if api_key is not None else os.environ["OPENROUTER_API_KEY"]
+    key = api_key if api_key is not None else require_secret("OPENROUTER_API_KEY")
     return build_request_headers(key)

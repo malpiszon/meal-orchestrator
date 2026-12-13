@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 from datetime import date
 from pathlib import Path
@@ -10,6 +9,7 @@ from meal_orchestrator.config import load_app_config, load_users_config
 from meal_orchestrator.domain import WorkflowStatus
 from meal_orchestrator.observability import configure_logging
 from meal_orchestrator.orchestrator import RunOptions, RunOrchestrator
+from meal_orchestrator.secrets import get_secret
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -29,9 +29,12 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    if not os.environ.get("OPENROUTER_API_KEY"):
+    if not get_secret("OPENROUTER_API_KEY"):
         parser.print_usage(sys.stderr)
-        print("error: OPENROUTER_API_KEY environment variable is required", file=sys.stderr)
+        print(
+            "error: OPENROUTER_API_KEY is required (a file in the secrets dir or an env var)",
+            file=sys.stderr,
+        )
         return 2
     configure_logging(args.log_level)
     app_config = load_app_config(args.config)

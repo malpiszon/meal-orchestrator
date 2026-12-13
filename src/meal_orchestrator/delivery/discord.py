@@ -2,13 +2,13 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 from datetime import UTC, datetime
 
 from meal_orchestrator import APP_NAME, USER_AGENT
 from meal_orchestrator.domain import DiscordMessage
 from meal_orchestrator.http import post_json
 from meal_orchestrator.retries import is_transient_http_error, with_retries
+from meal_orchestrator.secrets import require_secret
 
 logger = logging.getLogger(__name__)
 
@@ -31,7 +31,7 @@ class DiscordWebhookClient:
         self._timeout_seconds = timeout_seconds
 
     def notify(self, message: DiscordMessage) -> None:
-        webhook_url = os.environ[message.webhook_env]
+        webhook_url = require_secret(message.webhook_env)
         payload = {
             "username": APP_NAME,
             "embeds": [
