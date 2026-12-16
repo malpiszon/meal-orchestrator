@@ -160,10 +160,18 @@ class TestOpsMessages:
             )
             for i in range(30)
         }
+        results.update(
+            {
+                f"failed-example-{i:04d}": WorkflowResult(
+                    user_id=f"failed-example-{i:04d}", status=WorkflowStatus.FAILED
+                )
+                for i in range(300)
+            }
+        )
         usage = BatchUsageTotals(None, None, None, 1.0)
 
         message = _build_batch_summary_message("OPS_WEBHOOK", "run-1", results, usage)
 
         assert len(message.description) <= 4096
-        assert "30 completed" in message.description
+        assert "30 completed, 300 failed" in message.description
         assert "Total cost" in message.description

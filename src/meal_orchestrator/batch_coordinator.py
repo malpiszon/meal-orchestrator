@@ -137,13 +137,14 @@ def _build_batch_summary_message(
     description = (
         f"Run {run_id}: {len(completed)} completed, {len(failed)} failed "
         f"(of {len(results)} batch-delivered)."
+        f" {usage.describe()}"
     )
+    # Lists go after the counts and totals, and the whole is cut to Discord's
+    # limit: an over-long embed is rejected outright, which would lose the
+    # counts too. Failed users are also alerted individually, and each user's
+    # notes are also in their email and metadata.json.
     if failed:
         description += f" Failed: {', '.join(failed)} (already alerted individually)."
-    description += f" {usage.describe()}"
-    # Notes go last and the whole is cut to Discord's limit: an over-long
-    # embed is rejected outright, which would lose the counts too. Each
-    # user's notes are also in their email and metadata.json.
     for uid in noted:
         description += f" {uid}: {menu_notes_sentence(results[uid].menu_notes)}"
     return DiscordMessage(
