@@ -44,8 +44,20 @@ jobs:
   docker:
     if: ${{ !inputs.skip_docker }}
     runs-on: ubuntu-latest
+    env:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Anonymous Docker Hub pulls (buildkit, base image) get rate-limited on shared runners.
+      # DOCKERHUB_CI_TOKEN is a read-only token, kept apart from the release push token; set it as both an
+      # Actions and a Dependabot secret. Fork PRs and workflow_call without inherited secrets get no secrets
+      # and build anonymously.
+      - name: Log in to Docker Hub
+        if: ${{ env.DOCKERHUB_USERNAME != '' }}
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_CI_TOKEN }}
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Build Docker image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
