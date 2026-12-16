@@ -651,10 +651,10 @@ class TestNormalizeErrorCases:
             week_end=_WEEK_END,
             user_id="example",
             purchased_meals=[PurchasedMeal(type="breakfast", size="M")],
+            expected_variants_per_meal=lambda _meal_type: 3,
         )
 
         assert len(menu.days[0].meals[0].variants) == 1
-
 
     def test_raises_on_more_dishes_than_expected_before_picking_sizes(self) -> None:
         # The 4th dish has no M: checking the count first reports bad data

@@ -41,6 +41,7 @@ from meal_orchestrator.ops_notifications import (
     menu_notes_sentence,
     notify_safely,
     ops_webhook_env,
+    truncate_description,
 )
 from meal_orchestrator.worker_pool import NotifyOps, run_pool
 from meal_orchestrator.workflow import PendingUser, process_pending_synchronously
@@ -139,13 +140,16 @@ def _build_batch_summary_message(
     )
     if failed:
         description += f" Failed: {', '.join(failed)} (already alerted individually)."
+    description += f" {usage.describe()}"
+    # Notes go last and the whole is cut to Discord's limit: an over-long
+    # embed is rejected outright, which would lose the counts too. Each
+    # user's notes are also in their email and metadata.json.
     for uid in noted:
         description += f" {uid}: {menu_notes_sentence(results[uid].menu_notes)}"
-    description += f" {usage.describe()}"
     return DiscordMessage(
         webhook_env=webhook_env,
         title="Batch run summary",
-        description=description,
+        description=truncate_description(description),
         color=color,
     )
 

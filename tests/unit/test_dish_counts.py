@@ -151,3 +151,19 @@ class TestOpsMessages:
         )
         assert "example2:" not in message.description
         assert message.color == color
+
+    def test_batch_summary_stays_within_discord_limit_keeping_totals(self) -> None:
+        notes = tuple(f"{day}.12: 1 option per meal instead of 3" for day in range(21, 26))
+        results = {
+            f"example{i}": WorkflowResult(
+                user_id=f"example{i}", status=WorkflowStatus.COMPLETED, menu_notes=notes
+            )
+            for i in range(30)
+        }
+        usage = BatchUsageTotals(None, None, None, 1.0)
+
+        message = _build_batch_summary_message("OPS_WEBHOOK", "run-1", results, usage)
+
+        assert len(message.description) <= 4096
+        assert "30 completed" in message.description
+        assert "Total cost" in message.description
