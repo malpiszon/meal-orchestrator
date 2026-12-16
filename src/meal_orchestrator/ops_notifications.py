@@ -240,8 +240,12 @@ def _build_message(
 
 
 def menu_notes_sentence(menu_notes: tuple[str, ...]) -> str:
-    """One sentence for ops messages listing days with fewer dishes than usual."""
-    return f"Fewer dishes than usual: {'; '.join(menu_notes)}."
+    """One sentence for ops messages listing days with fewer dishes than usual.
+
+    A short day can be a real short menu (e.g. a holiday) or lost data (a
+    dropped result row) and the two look the same, so it says "may be".
+    """
+    return f"Menu may be incomplete (fewer dishes than usual): {'; '.join(menu_notes)}."
 
 
 def _run_note(run_id: str, retry_count: int | None) -> str:

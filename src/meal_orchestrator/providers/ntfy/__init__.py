@@ -43,6 +43,7 @@ class NtfyProviderAdapter(ProviderAdapter):
                 week_end=request.week_end,
                 user_id=request.user_id,
                 purchased_meals=request.purchased_meals,
+                expected_variants_per_meal=self.expected_variants_per_meal,
             )
         except ValueError as exc:
             raise ProviderNormalizationError(str(exc), raw_response=raw_days) from exc

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
+from collections.abc import Callable
 from datetime import date
 from typing import Any
 
@@ -33,6 +34,7 @@ def normalize_ntfy_week(
     week_end: date,
     user_id: str,
     purchased_meals: list[PurchasedMeal],
+    expected_variants_per_meal: Callable[[str], int | None] = lambda _meal_type: None,
 ) -> CanonicalMenu:
     """Transform a list of raw ntfy daily payloads into a CanonicalMenu.
 
@@ -49,7 +51,7 @@ def normalize_ntfy_week(
         # Errors raised per day carry no date of their own; add it here so
         # every message says which day's data was the problem.
         try:
-            canonical_meals = _normalize_day(raw_day, purchased_meals)
+            canonical_meals = _normalize_day(raw_day, purchased_meals, expected_variants_per_meal)
         except MenuUnavailableError as exc:
             raise MenuUnavailableError(f"ntfy: {day_date.isoformat()}: {exc}") from exc
         except ValueError as exc:
@@ -69,6 +71,7 @@ def normalize_ntfy_week(
 def _normalize_day(
     raw_day: dict[str, Any],
     purchased_meals: list[PurchasedMeal],
+    expected_variants_per_meal: Callable[[str], int | None],
 ) -> list[CanonicalMeal]:
     includes = raw_day.get("includes") or {}
     results = raw_day.get("results") or []
@@ -110,13 +113,24 @@ def _normalize_day(
         groups[canonical_type][configurable_id].append(product)
 
     # For each purchased meal, pick the matching size variant of every dish.
-    # Dish counts (none, fewer or more than expected) are checked for every
-    # provider alike, on the canonical menu (see workflow.check_dish_counts).
+    # Fewer (or no) dishes than expected are handled for every provider alike,
+    # on the canonical menu (see workflow.check_dish_counts).
     canonical_meals: list[CanonicalMeal] = []
     for pm in purchased_meals:
         dishes = groups.get(pm.type)
         if not dishes:
             continue
+
+        # Too many dishes means misgrouped data: check it before picking sizes,
+        # so an extra dish lacking the purchased size fails as bad data rather
+        # than looking like a size that isn't published yet.
+        expected = expected_variants_per_meal(pm.type)
+        if expected is not None and len(dishes) > expected:
+            raise ValueError(
+                f"expected {expected} dishes for meal type {pm.type!r}, got {len(dishes)}"
+            )
+        for size_variants in dishes.values():
+            _ensure_one_product_per_size(size_variants)
 
         variants: list[MealVariant] = [
             _to_meal_variant(_pick_size(size_variants, pm.size), str(configurable_id))
@@ -144,6 +158,27 @@ def _build_meal_type_map(includes: dict[str, Any]) -> dict[int, str]:
 def _build_product_map(includes: dict[str, Any]) -> dict[int, dict[str, Any]]:
     """Return {product_id: product_dict}."""
     return {p["id"]: p for p in (includes.get("simple_products") or []) if "id" in p}
+
+
+def _ensure_one_product_per_size(size_variants: list[dict[str, Any]]) -> None:
+    """Fail if a dish has two different products in the same size.
+
+    A dish (configurable_product_id) has one product per size; the same
+    product may repeat across result rows (one per diet variant). Two
+    different products in one size means two dishes were grouped as one, and
+    picking a size would silently drop one of them.
+    """
+    product_ids_by_size: dict[str, set[Any]] = defaultdict(set)
+    for variant in size_variants:
+        size_tag = variant.get("size_tag")
+        size = size_tag.get("value") if size_tag else None
+        product_ids_by_size[size or "?"].add(variant.get("id"))
+    for size, product_ids in product_ids_by_size.items():
+        if len(product_ids) > 1:
+            raise ValueError(
+                f"dish groups {len(product_ids)} different products in size {size!r} "
+                f"(ids {sorted(product_ids, key=str)}); two dishes may have been merged"
+            )
 
 
 def _pick_size(

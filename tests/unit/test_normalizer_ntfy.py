@@ -656,6 +656,92 @@ class TestNormalizeErrorCases:
         assert len(menu.days[0].meals[0].variants) == 1
 
 
+    def test_raises_on_more_dishes_than_expected_before_picking_sizes(self) -> None:
+        # The 4th dish has no M: checking the count first reports bad data
+        # (ValueError) instead of an unpublished size (MenuUnavailableError).
+        products = [
+            {**_PRODUCT_BREAKFAST_M, "id": 10 + i, "name": f"Dish {i}"} for i in range(3)
+        ] + [{**_PRODUCT_BREAKFAST_L, "id": 13, "name": "Dish 3"}]
+        results = [
+            {
+                "diet_variant_meal_type_id": 1,
+                "simple_product_id": product["id"],
+                "diet_variant_id": 1,
+                "configurable_product_id": 100 + i,
+            }
+            for i, product in enumerate(products)
+        ]
+        includes = {"diet_variant_meal_types": [_MEAL_TYPE_BREAKFAST], "simple_products": products}
+
+        with pytest.raises(
+            ValueError,
+            match=r"^ntfy: 2026-06-29: expected 3 dishes for meal type 'breakfast', got 4$",
+        ):
+            normalize_ntfy_week(
+                raw_days=[_make_raw_day(results=results, includes=includes)],
+                provider_id="ntfy",
+                week_start=_WEEK_START,
+                week_end=_WEEK_END,
+                user_id="example",
+                purchased_meals=[PurchasedMeal(type="breakfast", size="M")],
+                expected_variants_per_meal=lambda _meal_type: 3,
+            )
+
+    def test_raises_when_two_products_share_a_dish_and_size(self) -> None:
+        other_m = {**_PRODUCT_BREAKFAST_M, "id": 12, "name": "Jajecznica"}
+        includes = {
+            "diet_variant_meal_types": [_MEAL_TYPE_BREAKFAST],
+            "simple_products": [_PRODUCT_BREAKFAST_M, other_m],
+        }
+        results = [
+            {
+                "diet_variant_meal_type_id": 1,
+                "simple_product_id": product_id,
+                "diet_variant_id": 1,
+                "configurable_product_id": 100,
+            }
+            for product_id in (10, 12)
+        ]
+
+        with pytest.raises(
+            ValueError, match=r"^ntfy: 2026-06-29: dish groups 2 different products in size 'M'"
+        ):
+            normalize_ntfy_week(
+                raw_days=[_make_raw_day(results=results, includes=includes)],
+                provider_id="ntfy",
+                week_start=_WEEK_START,
+                week_end=_WEEK_END,
+                user_id="example",
+                purchased_meals=[PurchasedMeal(type="breakfast", size="M")],
+            )
+
+    def test_same_product_repeated_across_rows_is_one_dish(self) -> None:
+        # Real data repeats a product once per diet variant (e.g. Christmas Eve).
+        includes = {
+            "diet_variant_meal_types": [_MEAL_TYPE_BREAKFAST],
+            "simple_products": [_PRODUCT_BREAKFAST_M],
+        }
+        results = [
+            {
+                "diet_variant_meal_type_id": 1,
+                "simple_product_id": 10,
+                "diet_variant_id": diet_variant_id,
+                "configurable_product_id": 100,
+            }
+            for diet_variant_id in (1, 2, 3)
+        ]
+
+        menu = normalize_ntfy_week(
+            raw_days=[_make_raw_day(results=results, includes=includes)],
+            provider_id="ntfy",
+            week_start=_WEEK_START,
+            week_end=_WEEK_END,
+            user_id="example",
+            purchased_meals=[PurchasedMeal(type="breakfast", size="M")],
+        )
+
+        assert len(menu.days[0].meals[0].variants) == 1
+
 class TestNormalizeCanonicalShape:
     def test_canonical_metadata_fields(self) -> None:
         menu = normalize_ntfy_week(

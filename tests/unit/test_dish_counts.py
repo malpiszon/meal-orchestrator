@@ -110,8 +110,9 @@ class TestOpsMessages:
 
         message = _build_message("OPS_WEBHOOK", "example", "run-1", result, "test-model")
 
-        assert "Fewer dishes than usual: 24.12: 2 options per meal instead of 3." in (
-            message.description
+        assert (
+            "Menu may be incomplete (fewer dishes than usual): "
+            "24.12: 2 options per meal instead of 3." in message.description
         )
         assert message.color == COLOR_WARNING
 
@@ -122,7 +123,7 @@ class TestOpsMessages:
 
         message = _build_message("OPS_WEBHOOK", "example", "run-1", result, "test-model")
 
-        assert "Fewer dishes" not in message.description
+        assert "Menu may be incomplete" not in message.description
         assert message.color == COLOR_SUCCESS
 
     @pytest.mark.parametrize(
@@ -145,8 +146,8 @@ class TestOpsMessages:
         message = _build_batch_summary_message("OPS_WEBHOOK", "run-1", results, usage)
 
         assert (
-            "example: Fewer dishes than usual: 24.12: 1 option per meal instead of 3."
-            in message.description
+            "example: Menu may be incomplete (fewer dishes than usual): "
+            "24.12: 1 option per meal instead of 3." in message.description
         )
         assert "example2:" not in message.description
         assert message.color == color
