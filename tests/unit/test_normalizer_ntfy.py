@@ -24,10 +24,6 @@ _WEEK_END = date(2026, 7, 3)
 _VARIANTS_PER_MEAL = _DEFAULT_VARIANTS_PER_MEAL
 
 
-def _expected_variants_per_meal(meal_type: str) -> int | None:
-    return _VARIANTS_PER_MEAL_OVERRIDES.get(meal_type, _DEFAULT_VARIANTS_PER_MEAL)
-
-
 # Minimal inline raw_day payloads used for targeted unit tests.
 _MEAL_TYPE_BREAKFAST = {
     "id": 1,
@@ -204,7 +200,6 @@ class TestNormalizeMealTypeFiltering:
             week_end=_WEEK_END,
             user_id="example",
             purchased_meals=[PurchasedMeal(type="breakfast", size="M")],
-            expected_variants_per_meal=_expected_variants_per_meal,
         )
 
         payload = menu.to_compact_dict()
@@ -224,7 +219,6 @@ class TestNormalizeMealTypeFiltering:
                 PurchasedMeal(type="breakfast", size="M"),
                 PurchasedMeal(type="lunch", size="XL"),
             ],
-            expected_variants_per_meal=_expected_variants_per_meal,
         )
 
         types = {m["type"] for m in menu.to_compact_dict()["days"][0]["meals"]}
@@ -285,7 +279,6 @@ class TestNormalizeMealTypeFiltering:
                 PurchasedMeal(type="dinner", size="M"),
                 PurchasedMeal(type="snack", size="S"),
             ],
-            expected_variants_per_meal=_expected_variants_per_meal,
         )
 
         meal_types = {m["type"] for m in menu.to_compact_dict()["days"][0]["meals"]}
@@ -299,7 +292,6 @@ class TestNormalizeMealTypeFiltering:
             week_end=_WEEK_END,
             user_id="example",
             purchased_meals=[PurchasedMeal(type="lunch", size="XL")],
-            expected_variants_per_meal=_expected_variants_per_meal,
         )
 
         types = {m["type"] for m in menu.to_compact_dict()["days"][0]["meals"]}
@@ -315,7 +307,6 @@ class TestNormalizeSizeFiltering:
             week_end=_WEEK_END,
             user_id="example",
             purchased_meals=[PurchasedMeal(type="breakfast", size="M")],
-            expected_variants_per_meal=_expected_variants_per_meal,
         )
 
         variants = menu.to_compact_dict()["days"][0]["meals"][0]["variants"]
@@ -324,7 +315,7 @@ class TestNormalizeSizeFiltering:
         assert "Owsianka" in names
 
     def test_raises_on_unavailable_size(self) -> None:
-        with pytest.raises(MenuUnavailableError, match="no size"):
+        with pytest.raises(MenuUnavailableError, match="^ntfy: 2026-06-29: dish .* no size"):
             normalize_ntfy_week(
                 raw_days=[_make_raw_day()],
                 provider_id="ntfy",
@@ -332,7 +323,6 @@ class TestNormalizeSizeFiltering:
                 week_end=_WEEK_END,
                 user_id="example",
                 purchased_meals=[PurchasedMeal(type="breakfast", size="XXL")],
-                expected_variants_per_meal=_expected_variants_per_meal,
             )
 
     def test_mismatched_name_variant_merged_via_configurable_product_id(self) -> None:
@@ -376,7 +366,6 @@ class TestNormalizeSizeFiltering:
             week_end=_WEEK_END,
             user_id="example",
             purchased_meals=[PurchasedMeal(type="lunch", size="XL")],
-            expected_variants_per_meal=_expected_variants_per_meal,
         )
 
         variants = menu.to_compact_dict()["days"][0]["meals"][0]["variants"]
@@ -416,7 +405,6 @@ class TestNormalizeVariants:
             week_end=_WEEK_END,
             user_id="example",
             purchased_meals=[PurchasedMeal(type="breakfast", size="M")],
-            expected_variants_per_meal=_expected_variants_per_meal,
         )
 
         variants = menu.to_compact_dict()["days"][0]["meals"][0]["variants"]
@@ -431,7 +419,6 @@ class TestNormalizeVariants:
             week_end=_WEEK_END,
             user_id="example",
             purchased_meals=[PurchasedMeal(type="breakfast", size="M")],
-            expected_variants_per_meal=_expected_variants_per_meal,
         )
 
         variants = menu.to_compact_dict()["days"][0]["meals"][0]["variants"]
@@ -470,7 +457,6 @@ class TestNormalizeVariants:
             week_end=_WEEK_END,
             user_id="example",
             purchased_meals=[PurchasedMeal(type="breakfast", size="M")],
-            expected_variants_per_meal=_expected_variants_per_meal,
         )
 
         variants = menu.to_compact_dict()["days"][0]["meals"][0]["variants"]
@@ -508,7 +494,6 @@ class TestNormalizeVariants:
             week_end=_WEEK_END,
             user_id="example",
             purchased_meals=[PurchasedMeal(type="breakfast", size="M")],
-            expected_variants_per_meal=_expected_variants_per_meal,
         )
 
         variants = menu.to_compact_dict()["days"][0]["meals"][0]["variants"]
@@ -556,7 +541,6 @@ class TestNormalizeVariants:
             week_end=_WEEK_END,
             user_id="example",
             purchased_meals=[PurchasedMeal(type="breakfast", size="M")],
-            expected_variants_per_meal=_expected_variants_per_meal,
         )
 
 
@@ -574,7 +558,6 @@ class TestNormalizeDayFiltering:
             week_end=date(2026, 7, 3),
             user_id="example",
             purchased_meals=[PurchasedMeal(type="breakfast", size="M")],
-            expected_variants_per_meal=_expected_variants_per_meal,
         )
 
         dates = [d["date"] for d in menu.to_compact_dict()["days"]]
@@ -588,7 +571,6 @@ class TestNormalizeDayFiltering:
             week_end=_WEEK_END,
             user_id="example",
             purchased_meals=[PurchasedMeal(type="snack", size="S")],
-            expected_variants_per_meal=_expected_variants_per_meal,
         )
 
         assert menu.to_compact_dict()["days"] == []
@@ -609,7 +591,7 @@ class TestNormalizeErrorCases:
             }
         ]
 
-        with pytest.raises(ValueError, match="simple_product_id=10"):
+        with pytest.raises(ValueError, match="^ntfy: 2026-06-29: simple_product_id=10"):
             normalize_ntfy_week(
                 raw_days=[_make_raw_day(results=results, includes=includes)],
                 provider_id="ntfy",
@@ -617,7 +599,6 @@ class TestNormalizeErrorCases:
                 week_end=_WEEK_END,
                 user_id="example",
                 purchased_meals=[PurchasedMeal(type="breakfast", size="M")],
-                expected_variants_per_meal=_expected_variants_per_meal,
             )
 
     def test_unknown_meal_type_key_skipped(self) -> None:
@@ -642,15 +623,14 @@ class TestNormalizeErrorCases:
             week_end=_WEEK_END,
             user_id="example",
             purchased_meals=[PurchasedMeal(type="breakfast", size="M")],
-            expected_variants_per_meal=_expected_variants_per_meal,
         )
 
         assert menu.to_compact_dict()["days"] == []
 
-    def test_raises_when_dish_count_not_exactly_three(self) -> None:
-        # ntfy contractually offers exactly 3 dish options per meal type. A
-        # day with only 1 dish (e.g. due to a dropped/misgrouped row) must
-        # fail loudly rather than silently deliver an incomplete menu.
+    def test_keeps_fewer_dishes_than_usual(self) -> None:
+        # Dish counts are checked for every provider on the canonical menu
+        # (workflow.check_dish_counts), not here: a 1-dish day (e.g. Christmas
+        # Eve) normalizes like any other.
         includes = {
             "diet_variant_meal_types": [_MEAL_TYPE_BREAKFAST],
             "simple_products": [_PRODUCT_BREAKFAST_M],
@@ -664,16 +644,16 @@ class TestNormalizeErrorCases:
             }
         ]
 
-        with pytest.raises(ValueError, match="expected 3 dishes"):
-            normalize_ntfy_week(
-                raw_days=[_make_raw_day(results=results, includes=includes)],
-                provider_id="ntfy",
-                week_start=_WEEK_START,
-                week_end=_WEEK_END,
-                user_id="example",
-                purchased_meals=[PurchasedMeal(type="breakfast", size="M")],
-                expected_variants_per_meal=_expected_variants_per_meal,
-            )
+        menu = normalize_ntfy_week(
+            raw_days=[_make_raw_day(results=results, includes=includes)],
+            provider_id="ntfy",
+            week_start=_WEEK_START,
+            week_end=_WEEK_END,
+            user_id="example",
+            purchased_meals=[PurchasedMeal(type="breakfast", size="M")],
+        )
+
+        assert len(menu.days[0].meals[0].variants) == 1
 
 
 class TestNormalizeCanonicalShape:
@@ -685,7 +665,6 @@ class TestNormalizeCanonicalShape:
             week_end=date(2026, 7, 3),
             user_id="example",
             purchased_meals=[PurchasedMeal(type="breakfast", size="M")],
-            expected_variants_per_meal=_expected_variants_per_meal,
         )
 
         payload = menu.to_compact_dict()
@@ -714,7 +693,6 @@ class TestNormalizeWithRealFixtures:
                 PurchasedMeal(type="breakfast", size="M"),
                 PurchasedMeal(type="lunch", size="XL"),
             ],
-            expected_variants_per_meal=_expected_variants_per_meal,
         )
 
         payload = menu.to_compact_dict()
@@ -743,7 +721,6 @@ class TestNormalizeWithRealFixtures:
                 PurchasedMeal(type="breakfast", size="M"),
                 PurchasedMeal(type="lunch", size="XL"),
             ],
-            expected_variants_per_meal=_expected_variants_per_meal,
         )
 
         assert menu.to_compact_dict() == canonical_fixture
@@ -763,7 +740,6 @@ class TestNormalizeWithRealFixtures:
                 PurchasedMeal(type="breakfast", size="M"),
                 PurchasedMeal(type="lunch", size="XL"),
             ],
-            expected_variants_per_meal=_expected_variants_per_meal,
         )
 
         day = menu.to_compact_dict()["days"][0]
@@ -799,7 +775,6 @@ class TestNormalizeWithRealFixtures:
             week_end=date(2026, 7, 17),
             user_id="example",
             purchased_meals=[PurchasedMeal(type="lunch", size=size)],
-            expected_variants_per_meal=_expected_variants_per_meal,
         )
 
         lunch = next(m for m in menu.to_compact_dict()["days"][0]["meals"] if m["type"] == "lunch")
@@ -820,7 +795,6 @@ class TestNormalizeWithRealFixtures:
                 PurchasedMeal(type="breakfast", size="M"),
                 PurchasedMeal(type="lunch", size="XL"),
             ],
-            expected_variants_per_meal=_expected_variants_per_meal,
         )
 
         for meal in menu.to_compact_dict()["days"][0]["meals"]:
@@ -841,7 +815,6 @@ class TestNormalizeWithRealFixtures:
             week_end=date(2026, 7, 3),
             user_id="example",
             purchased_meals=[PurchasedMeal(type="snack", size="S")],
-            expected_variants_per_meal=_expected_variants_per_meal,
         )
 
         snack = next(m for m in menu.to_compact_dict()["days"][0]["meals"] if m["type"] == "snack")

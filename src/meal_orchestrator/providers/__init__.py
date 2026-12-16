@@ -35,11 +35,13 @@ class ProviderAdapter(ABC):
     provider_id: str
 
     def expected_variants_per_meal(self, meal_type: str) -> int | None:
-        """Expected dish-variant count for a meal type, or None to skip the check.
+        """Usual dish-variant count for a meal type, or None to skip the check.
 
-        Providers whose feed contractually offers a fixed number of dish
-        variants (one per diet plan) per meal type should override this.
-        Defaults to no check, for providers that make no such guarantee.
+        Providers whose feed normally offers a fixed number of dish variants
+        (one per diet plan) per meal type should override this. Fewer dishes
+        on a day are delivered with a menu note; more fail the workflow (see
+        workflow.check_dish_counts). Defaults to no check, for providers that
+        make no such guarantee.
         """
         return None
 

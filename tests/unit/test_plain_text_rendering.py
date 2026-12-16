@@ -133,3 +133,20 @@ def test_uses_canonical_menu_name_not_model_echoed_name() -> None:
 
     assert "Canonical Name" in rendered
     assert "Paraphrased Name" not in rendered
+
+
+def test_menu_notes_come_first_when_present() -> None:
+    menu = _menu_with_variants("A", "B")
+    assessment = _assessment(menu, [7, 8])
+
+    rendered = render_plain_text(
+        assessment, menu, "test-run-id", ("24.12: 2 options per meal instead of 3",)
+    )
+
+    assert rendered.startswith("Menu notes:\n• 24.12: 2 options per meal instead of 3\n\n")
+
+
+def test_no_menu_notes_block_without_notes() -> None:
+    menu = _menu_with_variants("A")
+
+    assert "Menu notes" not in render_plain_text(_assessment(menu, [7]), menu, "test-run-id")

@@ -187,3 +187,6 @@ class WorkflowResult:
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
     duration_seconds: float | None = None
+    # One line per day whose menu has fewer dishes than the provider usually
+    # offers (see workflow.check_dish_counts); shown in ops notifications.
+    menu_notes: tuple[str, ...] = ()

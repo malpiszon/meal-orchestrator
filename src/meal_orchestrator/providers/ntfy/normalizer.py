@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
-from collections.abc import Callable
 from datetime import date
 from typing import Any
 
@@ -34,7 +33,6 @@ def normalize_ntfy_week(
     week_end: date,
     user_id: str,
     purchased_meals: list[PurchasedMeal],
-    expected_variants_per_meal: Callable[[str], int | None] = lambda _meal_type: None,
 ) -> CanonicalMenu:
     """Transform a list of raw ntfy daily payloads into a CanonicalMenu.
 
@@ -48,7 +46,14 @@ def normalize_ntfy_week(
         if day_date < week_start or day_date > week_end:
             continue
 
-        canonical_meals = _normalize_day(raw_day, purchased_meals, expected_variants_per_meal)
+        # Errors raised per day carry no date of their own; add it here so
+        # every message says which day's data was the problem.
+        try:
+            canonical_meals = _normalize_day(raw_day, purchased_meals)
+        except MenuUnavailableError as exc:
+            raise MenuUnavailableError(f"ntfy: {day_date.isoformat()}: {exc}") from exc
+        except ValueError as exc:
+            raise ValueError(f"ntfy: {day_date.isoformat()}: {exc}") from exc
         if canonical_meals:
             days.append(CanonicalDay(date=day_date, meals=canonical_meals))
 
@@ -64,13 +69,12 @@ def normalize_ntfy_week(
 def _normalize_day(
     raw_day: dict[str, Any],
     purchased_meals: list[PurchasedMeal],
-    expected_variants_per_meal: Callable[[str], int | None],
 ) -> list[CanonicalMeal]:
     includes = raw_day.get("includes") or {}
     results = raw_day.get("results") or []
 
     if not isinstance(results, list):
-        raise ValueError("ntfy: day payload 'results' must be a list")
+        raise ValueError("day payload 'results' must be a list")
 
     meal_type_map = _build_meal_type_map(includes)
     product_map = _build_product_map(includes)
@@ -98,28 +102,21 @@ def _normalize_day(
         product = product_map.get(prod_id)
         if product is None:
             raise ValueError(
-                f"ntfy: simple_product_id={prod_id} referenced in results but not in includes"
+                f"simple_product_id={prod_id} referenced in results but not in includes"
             )
 
         if not product.get("name"):
-            raise ValueError(
-                f"ntfy: simple_product_id={prod_id} has no name"
-            )
+            raise ValueError(f"simple_product_id={prod_id} has no name")
         groups[canonical_type][configurable_id].append(product)
 
     # For each purchased meal, pick the matching size variant of every dish.
+    # Dish counts (none, fewer or more than expected) are checked for every
+    # provider alike, on the canonical menu (see workflow.check_dish_counts).
     canonical_meals: list[CanonicalMeal] = []
     for pm in purchased_meals:
         dishes = groups.get(pm.type)
         if not dishes:
             continue
-
-        expected = expected_variants_per_meal(pm.type)
-        if expected is not None and len(dishes) != expected:
-            raise ValueError(
-                f"ntfy: expected {expected} dishes for meal type "
-                f"{pm.type!r}, got {len(dishes)}"
-            )
 
         variants: list[MealVariant] = [
             _to_meal_variant(_pick_size(size_variants, pm.size), str(configurable_id))
@@ -172,7 +169,7 @@ def _pick_size(
         available.append(size or "?")
         names.add(variant.get("name", ""))
     raise MenuUnavailableError(
-        f"ntfy: dish {sorted(names)!r} has no size {target_size!r} yet; "
+        f"dish {sorted(names)!r} has no size {target_size!r} yet; "
         f"available: {sorted(set(available))}"
     )
 
@@ -180,7 +177,7 @@ def _pick_size(
 def _to_meal_variant(product: dict[str, Any], provider_meal_id: str) -> MealVariant:
     name = product.get("name")
     if not name:
-        raise ValueError(f"ntfy: product id={product.get('id')} has no name")
+        raise ValueError(f"product id={product.get('id')} has no name")
 
     composition = _normalize_whitespace(product.get("composition") or "")
 
@@ -216,7 +213,7 @@ def _float_or_none(product: dict[str, Any], key: str) -> float | None:
         return None
     if not isinstance(value, (int, float)):
         raise ValueError(
-            f"ntfy: expected numeric nutrition value, got "
+            f"expected numeric nutrition value, got "
             f"{type(value).__name__}: {value!r}"
         )
     return float(value)

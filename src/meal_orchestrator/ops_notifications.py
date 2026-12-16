@@ -205,6 +205,9 @@ def _build_message(
                 f" Served by fallback model {result.model} (configured primary: {expected_model})."
             )
             color = COLOR_WARNING
+        if result.menu_notes:
+            description += f" {menu_notes_sentence(result.menu_notes)}"
+            color = COLOR_WARNING
         description += f" {_stats_note(result)}"
         return DiscordMessage(
             webhook_env=webhook_env,
@@ -234,6 +237,11 @@ def _build_message(
         description=description,
         color=COLOR_ERROR,
     )
+
+
+def menu_notes_sentence(menu_notes: tuple[str, ...]) -> str:
+    """One sentence for ops messages listing days with fewer dishes than usual."""
+    return f"Fewer dishes than usual: {'; '.join(menu_notes)}."
 
 
 def _run_note(run_id: str, retry_count: int | None) -> str:

@@ -6,6 +6,8 @@ from meal_orchestrator.domain.meal_types import CANONICAL_MEAL_TYPES
 
 DAY_EMOJI = "\U0001F37D️"  # 🍽️
 SUBJECT_EMOJI = "\U0001F9D1‍\U0001F373"  # 🧑‍🍳
+# Heading of the email block listing days with fewer dishes than usual.
+MENU_NOTES_TITLE = "Menu notes"
 
 # Covers every canonical meal type even though any given user typically purchases
 # only a subset — shared across renderers so a future format (HTML, webpage, ...)

@@ -38,6 +38,7 @@ from meal_orchestrator.ops_notifications import (
     format_cost,
     format_duration,
     format_tokens,
+    menu_notes_sentence,
     notify_safely,
     ops_webhook_env,
 )
@@ -125,13 +126,21 @@ def _build_batch_summary_message(
     # possible here.
     completed = sorted(uid for uid, r in results.items() if r.status == WorkflowStatus.COMPLETED)
     failed = sorted(uid for uid, r in results.items() if r.status == WorkflowStatus.FAILED)
-    color = COLOR_ERROR if failed else COLOR_SUCCESS
+    noted = [uid for uid in completed if results[uid].menu_notes]
+    if failed:
+        color = COLOR_ERROR
+    elif noted:
+        color = COLOR_WARNING
+    else:
+        color = COLOR_SUCCESS
     description = (
         f"Run {run_id}: {len(completed)} completed, {len(failed)} failed "
         f"(of {len(results)} batch-delivered)."
     )
     if failed:
         description += f" Failed: {', '.join(failed)} (already alerted individually)."
+    for uid in noted:
+        description += f" {uid}: {menu_notes_sentence(results[uid].menu_notes)}"
     description += f" {usage.describe()}"
     return DiscordMessage(
         webhook_env=webhook_env,

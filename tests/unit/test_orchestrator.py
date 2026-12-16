@@ -9,6 +9,7 @@ from meal_orchestrator.delivery.discord import COLOR_WARNING
 from meal_orchestrator.domain import LlmResult, ProviderMenuRequest, ProviderResult, WorkflowStatus
 from meal_orchestrator.llm import EmptyLlmResponseError, LlmFailureDetails
 from meal_orchestrator.orchestrator import RunOptions, RunOrchestrator
+from meal_orchestrator.providers import ProviderAdapter
 from meal_orchestrator.retries import RetryError
 from meal_orchestrator.workflow import UserWorkflowExecutor
 from tests.unit.helpers import (
@@ -51,7 +52,7 @@ def _user(tmp_path, user_id: str, *, provider: str = "example_provider"):
     )
 
 
-class RecordingProvider:
+class RecordingProvider(ProviderAdapter):
     provider_id = "example_provider"
 
     def __init__(self) -> None:
@@ -62,7 +63,7 @@ class RecordingProvider:
         return ProviderResult(menu=canonical_menu())
 
 
-class FailingProvider:
+class FailingProvider(ProviderAdapter):
     provider_id = "example_provider"
 
     def get_canonical_week_menu(self, request: ProviderMenuRequest):
@@ -681,7 +682,7 @@ def test_capability_check_failure_suppresses_ops_notification_on_dry_run(
 def test_menu_fetch_never_overlaps_even_with_a_high_concurrency_limit(tmp_path) -> None:
     tracker = _ConcurrencyTracker()
 
-    class TrackedProvider:
+    class TrackedProvider(ProviderAdapter):
         provider_id = "example_provider"
 
         def get_canonical_week_menu(self, request: ProviderMenuRequest):
@@ -743,7 +744,7 @@ def test_phase_a_isolates_menu_outcomes_from_other_users(tmp_path) -> None:
         _user(tmp_path, "broken", provider="provider_broken"),
     ]
 
-    class UnavailableProvider:
+    class UnavailableProvider(ProviderAdapter):
         provider_id = "provider_unavailable"
 
         def get_canonical_week_menu(self, request: ProviderMenuRequest):
