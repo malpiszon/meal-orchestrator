@@ -16,6 +16,7 @@ from meal_orchestrator.config import AppConfig
 from meal_orchestrator.config.models import BatchConfig
 from meal_orchestrator.domain import LlmResult, ProviderMenuRequest, ProviderResult, WorkflowStatus
 from meal_orchestrator.orchestrator import RunOptions, RunOrchestrator
+from meal_orchestrator.providers import ProviderAdapter
 from tests.unit.helpers import (
     FakeDiscordClient,
     FakeEmailClient,
@@ -37,7 +38,7 @@ def _user(tmp_path, user_id: str):
     )
 
 
-class RecordingProvider:
+class RecordingProvider(ProviderAdapter):
     provider_id = "example_provider"
 
     def get_canonical_week_menu(self, request: ProviderMenuRequest):
@@ -1295,7 +1296,7 @@ def test_batch_submission_writes_run_metadata_when_no_users_are_pending(tmp_path
     from meal_orchestrator.config.models import ArtifactConfig
     from meal_orchestrator.providers import MenuUnavailableError
 
-    class MenuUnavailableProvider:
+    class MenuUnavailableProvider(ProviderAdapter):
         provider_id = "example_provider"
 
         def get_canonical_week_menu(self, request: ProviderMenuRequest):

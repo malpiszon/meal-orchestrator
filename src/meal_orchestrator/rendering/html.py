@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import date
 from html import escape
 
@@ -12,7 +13,12 @@ from meal_orchestrator.domain import (
     WeekAssessment,
 )
 from meal_orchestrator.rendering.join import iter_days, iter_meals, sorted_variants_by_score
-from meal_orchestrator.rendering.labels import DAY_EMOJI, meal_label, weekday_name
+from meal_orchestrator.rendering.labels import (
+    DAY_EMOJI,
+    MENU_NOTES_TITLE,
+    meal_label,
+    weekday_name,
+)
 
 _FONT_STACK = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
 
@@ -30,6 +36,9 @@ body{{margin:0;padding:16px 8px;background:#f5f6f7;font-family:{_FONT_STACK}}}
 .card{{max-width:600px;margin:0 auto;background:#fff;border-radius:8px;overflow:hidden}}
 .greeting{{max-width:600px;margin:0 auto 12px;background:#f0f8f2;border:1px solid #2f6f4f;
 border-radius:8px;padding:14px 16px;font-size:14px;font-weight:bold;color:#1f2933}}
+.notes{{max-width:600px;margin:0 auto 12px;background:#fff8e6;border:1px solid #b7791f;
+border-radius:8px;padding:12px 16px;font-size:13px;color:#1f2933}}
+.notes-hdr{{font-weight:bold;padding-bottom:4px}}
 .day-hdr{{background:#2f6f4f;padding:14px 20px;font-size:18px;font-weight:bold;color:#fff}}
 .day-body{{padding:4px 20px 20px}}
 .meal{{margin-top:16px}}
@@ -46,7 +55,12 @@ color:#1f2933}}
 """
 
 
-def render_html(assessment: WeekAssessment, menu: CanonicalMenu, run_id: str) -> str:
+def render_html(
+    assessment: WeekAssessment,
+    menu: CanonicalMenu,
+    run_id: str,
+    menu_notes: Sequence[str] = (),
+) -> str:
     """Render a WeekAssessment as a Gmail-safe HTML email.
 
     Div-based layout with a <style> block of classes (see `_STYLE` for why not
@@ -64,7 +78,7 @@ def render_html(assessment: WeekAssessment, menu: CanonicalMenu, run_id: str) ->
         day_sections.append(_render_day(canonical_day.date, meal_sections))
 
     body = "".join(day_sections)
-    greeting = _render_greeting(menu.user_id, top_scores)
+    greeting = _render_greeting(menu.user_id, top_scores) + _render_menu_notes(menu_notes)
     return f"""\
 <!doctype html>
 <html lang="pl">
@@ -98,6 +112,16 @@ def _render_greeting(user_id: str, top_scores: list[int]) -> str:
     summary += "."
     name = escape(user_id.capitalize())
     return f'<div class="greeting">&#128075; Hi {name}! {summary}</div>'
+
+
+def _render_menu_notes(menu_notes: Sequence[str]) -> str:
+    if not menu_notes:
+        return ""
+    items = "".join(f"<div>&#8226; {escape(note)}</div>" for note in menu_notes)
+    return (
+        f'<div class="notes"><div class="notes-hdr">&#9888;&#65039; '
+        f"{escape(MENU_NOTES_TITLE)}</div>{items}</div>"
+    )
 
 
 def _render_day(day_date: date, meal_sections: list[str]) -> str:

@@ -17,7 +17,7 @@ from meal_orchestrator.domain import (
     WorkflowStatus,
 )
 from meal_orchestrator.llm import EmptyLlmResponseError, LlmFailureDetails
-from meal_orchestrator.providers import ProviderNormalizationError
+from meal_orchestrator.providers import ProviderAdapter, ProviderNormalizationError
 from meal_orchestrator.rendering.html import render_html
 from meal_orchestrator.rendering.labels import SUBJECT_EMOJI
 from meal_orchestrator.rendering.plain_text import render_plain_text
@@ -33,7 +33,7 @@ from tests.unit.helpers import (
 )
 
 
-class FakeProvider:
+class FakeProvider(ProviderAdapter):
     provider_id = "example_provider"
 
     def __init__(self, *, complete: bool = True) -> None:
@@ -353,7 +353,7 @@ def test_purchased_meal_with_no_variants_is_treated_as_menu_unavailable(
         ],
     )
 
-    class EmptyVariantsProvider:
+    class EmptyVariantsProvider(ProviderAdapter):
         provider_id = "example_provider"
 
         def get_canonical_week_menu(self, request: ProviderMenuRequest):
@@ -961,3 +961,50 @@ def PathLikePrompt(prompt_file, project_root):
 def _user_without_discord_user_id(user):
     from dataclasses import replace
     return replace(user, discord_user_id=None)
+
+
+class ExpectingProvider(FakeProvider):
+    """FakeProvider whose menu (1 breakfast dish a day) is short of `expected`."""
+
+    def __init__(self, expected: int) -> None:
+        super().__init__()
+        self.expected = expected
+
+    def expected_variants_per_meal(self, meal_type: str) -> int | None:
+        return self.expected
+
+
+def test_short_menu_is_delivered_with_menu_notes(tmp_path) -> None:
+    prompt_file = tmp_path / "prompt.md"
+    prompt_file.write_text("Choose meals.", encoding="utf-8")
+    artifacts_dir = tmp_path / "artifacts"
+    store = ArtifactStore(ArtifactConfig(path=artifacts_dir, retention_days=14, max_runs=10))
+    email = FakeEmailClient()
+
+    result = _executor(
+        tmp_path, ExpectingProvider(3), FakeLlmClient(), email, FakeDiscordClient(), store
+    ).execute(user_config(PathLikePrompt(prompt_file, tmp_path)), _context(dry_run=False))
+
+    expected_notes = tuple(
+        f"0{day}.06: 1 option per meal instead of 3" for day in range(1, 6)
+    )
+    assert result.status == WorkflowStatus.COMPLETED
+    assert result.menu_notes == expected_notes
+    assert email.messages[0].body.startswith("Menu notes:\n• 01.06: 1 option per meal")
+    metadata = json.loads((artifacts_dir / "run-1" / "alan" / "metadata.json").read_text())
+    assert metadata["menu_notes"] == list(expected_notes)
+
+
+def test_more_dishes_than_expected_fails_at_provider_step(tmp_path) -> None:
+    prompt_file = tmp_path / "prompt.md"
+    prompt_file.write_text("Choose meals.", encoding="utf-8")
+    llm = FakeLlmClient()
+
+    result = _executor(
+        tmp_path, ExpectingProvider(0), llm, FakeEmailClient(), FakeDiscordClient()
+    ).execute(user_config(PathLikePrompt(prompt_file, tmp_path)), _context(dry_run=False))
+
+    assert result.status == WorkflowStatus.FAILED
+    assert result.failed_step == "provider"
+    assert result.detail == "2026-06-01: expected 0 dishes for meal type 'breakfast', got 1"
+    assert llm.requests == []

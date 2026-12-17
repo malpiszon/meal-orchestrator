@@ -38,8 +38,10 @@ from meal_orchestrator.ops_notifications import (
     format_cost,
     format_duration,
     format_tokens,
+    menu_notes_sentence,
     notify_safely,
     ops_webhook_env,
+    truncate_description,
 )
 from meal_orchestrator.worker_pool import NotifyOps, run_pool
 from meal_orchestrator.workflow import PendingUser, process_pending_synchronously
@@ -125,18 +127,33 @@ def _build_batch_summary_message(
     # possible here.
     completed = sorted(uid for uid, r in results.items() if r.status == WorkflowStatus.COMPLETED)
     failed = sorted(uid for uid, r in results.items() if r.status == WorkflowStatus.FAILED)
-    color = COLOR_ERROR if failed else COLOR_SUCCESS
+    noted = [uid for uid in completed if results[uid].menu_notes]
+    if failed:
+        color = COLOR_ERROR
+    elif noted:
+        color = COLOR_WARNING
+    else:
+        color = COLOR_SUCCESS
+    # The short-menu count stays in the prefix, so truncating the per-user
+    # notes below never hides that some menus may be incomplete.
+    noted_note = f" ({len(noted)} with menus that may be incomplete)" if noted else ""
     description = (
-        f"Run {run_id}: {len(completed)} completed, {len(failed)} failed "
+        f"Run {run_id}: {len(completed)} completed{noted_note}, {len(failed)} failed "
         f"(of {len(results)} batch-delivered)."
+        f" {usage.describe()}"
     )
+    # Lists go after the counts and totals, and the whole is cut to Discord's
+    # limit: an over-long embed is rejected outright, which would lose the
+    # counts too. Failed users are also alerted individually, and each user's
+    # notes are also in their email and metadata.json.
     if failed:
         description += f" Failed: {', '.join(failed)} (already alerted individually)."
-    description += f" {usage.describe()}"
+    for uid in noted:
+        description += f" {uid}: {menu_notes_sentence(results[uid].menu_notes)}"
     return DiscordMessage(
         webhook_env=webhook_env,
         title="Batch run summary",
-        description=description,
+        description=truncate_description(description),
         color=color,
     )
 

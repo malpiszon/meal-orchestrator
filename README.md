@@ -20,7 +20,10 @@ For each configured user, per run:
 
 1. Fetch the provider's menu for the target week (Monday–Friday).
 2. Normalize the raw provider response into a compact canonical menu
-   (purchased meal types and sizes only).
+   (purchased meal types and sizes only), and check each day's dish count
+   per meal against what the provider usually offers: more fails the
+   user's workflow, fewer (e.g. a holiday menu) is delivered with a
+   one-line-per-day menu note in the email and the ops notification.
 3. Build a prompt from the app-level rules (`prompts/app.md`), the user's own
    instructions, and the canonical menu.
 4. Send the prompt to an LLM through OpenRouter, requesting a structured
@@ -247,8 +250,9 @@ manual trigger; see `.github/workflows/auto-release.yml`.
 2. Implement a class extending the `ProviderAdapter` base class in
    `providers/__init__.py`: a `provider_id` attribute and
    `get_canonical_week_menu(request) -> ProviderResult`. Optionally override
-   `expected_variants_per_meal(meal_type)` if the provider guarantees a fixed
-   dish-variant count per meal type (default: no check).
+   `expected_variants_per_meal(meal_type)` if the provider normally offers a
+   fixed dish-variant count per meal type (default: no check); the workflow
+   applies the same rule to every provider (`workflow.check_dish_counts`).
 3. Raise `MenuUnavailableError` for expected non-availability (e.g. the
    provider hasn't published a given week/size yet) and
    `ProviderNormalizationError` for malformed/unexpected data — these are

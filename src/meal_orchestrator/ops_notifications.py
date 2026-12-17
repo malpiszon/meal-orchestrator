@@ -159,7 +159,7 @@ def mo_web_failure_description(
         f"week {week_start.isoformat()} (run {run_id})"
     )
     if not isinstance(cause, urllib.error.HTTPError):
-        return _truncate(f"{header}: {cause}")
+        return truncate_description(f"{header}: {cause}")
     lines = [f"{header}: HTTP {cause.code}"]
     body = _json_object(getattr(cause, "response_body", None))
     if body.get("error") is not None:
@@ -174,7 +174,7 @@ def mo_web_failure_description(
             lines.append(f"- {text}")
         if len(issues) > _MO_WEB_ALERT_MAX_ISSUES:
             lines.append(f"… and {len(issues) - _MO_WEB_ALERT_MAX_ISSUES} more")
-    return _truncate("\n".join(lines))
+    return truncate_description("\n".join(lines))
 
 
 def _json_object(raw: str | None) -> dict:
@@ -187,7 +187,7 @@ def _json_object(raw: str | None) -> dict:
     return parsed if isinstance(parsed, dict) else {}
 
 
-def _truncate(text: str) -> str:
+def truncate_description(text: str) -> str:
     if len(text) <= _DISCORD_DESCRIPTION_LIMIT:
         return text
     return text[: _DISCORD_DESCRIPTION_LIMIT - 1] + "…"
@@ -204,6 +204,9 @@ def _build_message(
             description += (
                 f" Served by fallback model {result.model} (configured primary: {expected_model})."
             )
+            color = COLOR_WARNING
+        if result.menu_notes:
+            description += f" {menu_notes_sentence(result.menu_notes)}"
             color = COLOR_WARNING
         description += f" {_stats_note(result)}"
         return DiscordMessage(
@@ -234,6 +237,15 @@ def _build_message(
         description=description,
         color=COLOR_ERROR,
     )
+
+
+def menu_notes_sentence(menu_notes: tuple[str, ...]) -> str:
+    """One sentence for ops messages listing days with fewer dishes than usual.
+
+    A short day can be a real short menu (e.g. a holiday) or lost data (a
+    dropped result row) and the two look the same, so it says "may be".
+    """
+    return f"Menu may be incomplete (fewer dishes than usual): {'; '.join(menu_notes)}."
 
 
 def _run_note(run_id: str, retry_count: int | None) -> str:

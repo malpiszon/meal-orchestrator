@@ -48,7 +48,14 @@ def normalize_ntfy_week(
         if day_date < week_start or day_date > week_end:
             continue
 
-        canonical_meals = _normalize_day(raw_day, purchased_meals, expected_variants_per_meal)
+        # Errors raised per day carry no date of their own; add it here so
+        # every message says which day's data was the problem.
+        try:
+            canonical_meals = _normalize_day(raw_day, purchased_meals, expected_variants_per_meal)
+        except MenuUnavailableError as exc:
+            raise MenuUnavailableError(f"ntfy: {day_date.isoformat()}: {exc}") from exc
+        except ValueError as exc:
+            raise ValueError(f"ntfy: {day_date.isoformat()}: {exc}") from exc
         if canonical_meals:
             days.append(CanonicalDay(date=day_date, meals=canonical_meals))
 
@@ -70,7 +77,7 @@ def _normalize_day(
     results = raw_day.get("results") or []
 
     if not isinstance(results, list):
-        raise ValueError("ntfy: day payload 'results' must be a list")
+        raise ValueError("day payload 'results' must be a list")
 
     meal_type_map = _build_meal_type_map(includes)
     product_map = _build_product_map(includes)
@@ -98,29 +105,37 @@ def _normalize_day(
         product = product_map.get(prod_id)
         if product is None:
             raise ValueError(
-                f"ntfy: simple_product_id={prod_id} referenced in results but not in includes"
+                f"simple_product_id={prod_id} referenced in results but not in includes"
             )
 
         if not product.get("name"):
-            raise ValueError(
-                f"ntfy: simple_product_id={prod_id} has no name"
-            )
+            raise ValueError(f"simple_product_id={prod_id} has no name")
         groups[canonical_type][configurable_id].append(product)
 
     # For each purchased meal, pick the matching size variant of every dish.
+    # Fewer (or no) dishes than expected are handled for every provider alike,
+    # on the canonical menu (see workflow.check_dish_counts).
+    # Misgrouped data (too many dishes, or two dishes merged into one) is
+    # checked for every purchased meal before any size is picked, so it fails
+    # the day as bad data rather than looking like a size that isn't
+    # published yet — whichever meal the missing size is in.
+    for pm in purchased_meals:
+        dishes = groups.get(pm.type)
+        if not dishes:
+            continue
+        expected = expected_variants_per_meal(pm.type)
+        if expected is not None and len(dishes) > expected:
+            raise ValueError(
+                f"expected {expected} dishes for meal type {pm.type!r}, got {len(dishes)}"
+            )
+        for size_variants in dishes.values():
+            _ensure_one_product_per_size(size_variants)
+
     canonical_meals: list[CanonicalMeal] = []
     for pm in purchased_meals:
         dishes = groups.get(pm.type)
         if not dishes:
             continue
-
-        expected = expected_variants_per_meal(pm.type)
-        if expected is not None and len(dishes) != expected:
-            raise ValueError(
-                f"ntfy: expected {expected} dishes for meal type "
-                f"{pm.type!r}, got {len(dishes)}"
-            )
-
         variants: list[MealVariant] = [
             _to_meal_variant(_pick_size(size_variants, pm.size), str(configurable_id))
             for configurable_id, size_variants in dishes.items()
@@ -149,6 +164,27 @@ def _build_product_map(includes: dict[str, Any]) -> dict[int, dict[str, Any]]:
     return {p["id"]: p for p in (includes.get("simple_products") or []) if "id" in p}
 
 
+def _ensure_one_product_per_size(size_variants: list[dict[str, Any]]) -> None:
+    """Fail if a dish has two different products in the same size.
+
+    A dish (configurable_product_id) has one product per size; the same
+    product may repeat across result rows (one per diet variant). Two
+    different products in one size means two dishes were grouped as one, and
+    picking a size would silently drop one of them.
+    """
+    product_ids_by_size: dict[str, set[Any]] = defaultdict(set)
+    for variant in size_variants:
+        size_tag = variant.get("size_tag")
+        size = size_tag.get("value") if size_tag else None
+        product_ids_by_size[size or "?"].add(variant.get("id"))
+    for size, product_ids in product_ids_by_size.items():
+        if len(product_ids) > 1:
+            raise ValueError(
+                f"dish groups {len(product_ids)} different products in size {size!r} "
+                f"(ids {sorted(product_ids, key=str)}); two dishes may have been merged"
+            )
+
+
 def _pick_size(
     size_variants: list[dict[str, Any]],
     target_size: str,
@@ -172,7 +208,7 @@ def _pick_size(
         available.append(size or "?")
         names.add(variant.get("name", ""))
     raise MenuUnavailableError(
-        f"ntfy: dish {sorted(names)!r} has no size {target_size!r} yet; "
+        f"dish {sorted(names)!r} has no size {target_size!r} yet; "
         f"available: {sorted(set(available))}"
     )
 
@@ -180,7 +216,7 @@ def _pick_size(
 def _to_meal_variant(product: dict[str, Any], provider_meal_id: str) -> MealVariant:
     name = product.get("name")
     if not name:
-        raise ValueError(f"ntfy: product id={product.get('id')} has no name")
+        raise ValueError(f"product id={product.get('id')} has no name")
 
     composition = _normalize_whitespace(product.get("composition") or "")
 
@@ -216,7 +252,7 @@ def _float_or_none(product: dict[str, Any], key: str) -> float | None:
         return None
     if not isinstance(value, (int, float)):
         raise ValueError(
-            f"ntfy: expected numeric nutrition value, got "
+            f"expected numeric nutrition value, got "
             f"{type(value).__name__}: {value!r}"
         )
     return float(value)

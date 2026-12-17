@@ -340,3 +340,22 @@ def test_full_week_stays_under_gmail_clip_threshold() -> None:
     rendered = render_html(assessment, menu, "test-run-id")
 
     assert len(rendered.encode("utf-8")) < _GMAIL_CLIP_THRESHOLD_BYTES
+
+
+def test_menu_notes_block_before_the_menu_when_present() -> None:
+    menu = _menu_with_variants("A", "B")
+    assessment = _assessment(menu, [7, 8])
+
+    rendered = render_html(
+        assessment, menu, "test-run-id", ("24.12: breakfast 2/3 & <lunch> 1/3",)
+    )
+
+    assert '<div class="notes">' in rendered
+    assert "24.12: breakfast 2/3 &amp; &lt;lunch&gt; 1/3" in rendered
+    assert rendered.index('<div class="notes">') < rendered.index('<div class="card">')
+
+
+def test_no_menu_notes_block_without_notes() -> None:
+    menu = _menu_with_variants("A")
+
+    assert '<div class="notes">' not in render_html(_assessment(menu, [7]), menu, "test-run-id")

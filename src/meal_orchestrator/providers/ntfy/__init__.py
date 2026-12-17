@@ -10,10 +10,10 @@ from meal_orchestrator.providers import (
 from .client import NtfyClient
 from .normalizer import normalize_ntfy_week
 
-# ntfy contractually offers a fixed number of dish variants (one per diet
-# plan) for each meal type, every day. Anything else means data is missing or
-# misgrouped upstream and must not be delivered to the user silently.
-# SNACK only ever offers 2 diet-plan variants; every other meal type offers 3.
+# ntfy normally offers a fixed number of dish variants (one per diet plan) for
+# each meal type, every day: SNACK 2, every other meal type 3. Some days (e.g.
+# Christmas Eve) have fewer; see workflow.check_dish_counts for how counts
+# that differ from these are handled.
 _DEFAULT_VARIANTS_PER_MEAL: int | None = 3
 _VARIANTS_PER_MEAL_OVERRIDES: dict[str, int | None] = {
     "snack": 2,

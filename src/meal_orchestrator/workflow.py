@@ -4,6 +4,7 @@ import functools
 import json
 import logging
 import threading
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -16,6 +17,7 @@ from meal_orchestrator.delivery import DiscordClient, EmailClient, MoWebClient
 from meal_orchestrator.delivery.discord import COLOR_SUCCESS, COLOR_WARNING
 from meal_orchestrator.delivery.mo_web import build_mo_web_payload
 from meal_orchestrator.domain import (
+    CanonicalDay,
     CanonicalMenu,
     DiscordMessage,
     EmailMessage,
@@ -112,6 +114,7 @@ class _WorkflowState:
     failed_step: str = "provider"
     llm_failure: LlmFailureDetails | None = None
     llm_attempts_summary: _LlmAttemptsSummary | None = None
+    menu_notes: tuple[str, ...] = ()
 
     def usage(self) -> WorkflowUsage:
         """Shared by every `WorkflowResult` construction site so the derivation
@@ -223,7 +226,7 @@ class UserWorkflowExecutor:
 
         logger.info("user workflow started", extra={**log_context, "step": "start"})
         try:
-            menu = self._fetch_menu(user, run_context, artifacts, log_context)
+            menu, state.menu_notes = self._fetch_menu(user, run_context, artifacts, log_context)
             return _MenuFetchOutcome(
                 menu=menu, artifacts=artifacts, state=state, log_context=log_context
             )
@@ -284,7 +287,7 @@ class UserWorkflowExecutor:
             state.token_usage = llm_result.token_usage
 
             state.failed_step = "email"
-            self._deliver_email(user, run_context, menu, llm_result, log_context)
+            self._deliver_email(user, run_context, menu, llm_result, state.menu_notes, log_context)
 
             # Best effort and never raises, so it leaves failed_step alone.
             mo_web_delivered = self._deliver_to_mo_web(
@@ -302,6 +305,7 @@ class UserWorkflowExecutor:
                 status=WorkflowStatus.COMPLETED,
                 retry_count=retry_count,
                 model=llm_result.model,
+                menu_notes=state.menu_notes,
                 **asdict(state.usage()),
             )
         except Exception as exc:
@@ -343,7 +347,7 @@ class UserWorkflowExecutor:
             state.token_usage = llm_result.token_usage
 
             state.failed_step = "email"
-            self._deliver_email(user, run_context, menu, llm_result, log_context)
+            self._deliver_email(user, run_context, menu, llm_result, state.menu_notes, log_context)
 
             # Best effort and never raises, so it leaves failed_step alone.
             mo_web_delivered = self._deliver_to_mo_web(
@@ -362,6 +366,7 @@ class UserWorkflowExecutor:
                 status=WorkflowStatus.COMPLETED,
                 retry_count=0,
                 model=llm_result.model,
+                menu_notes=state.menu_notes,
                 **asdict(state.usage()),
             )
         except Exception as exc:
@@ -396,7 +401,7 @@ class UserWorkflowExecutor:
         run_context: RunContext,
         artifacts: RunArtifacts,
         log_context: dict,
-    ) -> CanonicalMenu:
+    ) -> tuple[CanonicalMenu, tuple[str, ...]]:
         provider_result = self.provider.get_canonical_week_menu(
             ProviderMenuRequest(
                 week_start=run_context.week_start,
@@ -411,6 +416,12 @@ class UserWorkflowExecutor:
             artifacts.save_provider_raw(provider_result.raw_response)
         artifacts.save_canonical_menu(menu)
         _ensure_complete_requested_menu(menu, user)
+        menu_notes = check_dish_counts(menu, self.provider.expected_variants_per_meal)
+        if menu_notes:
+            logger.warning(
+                "menu has fewer dishes than usual",
+                extra={**log_context, "step": "provider", "menu_notes": list(menu_notes)},
+            )
         logger.info(
             "provider menu normalized",
             extra={
@@ -420,7 +431,7 @@ class UserWorkflowExecutor:
                 "payload_bytes": _json_size(menu),
             },
         )
-        return menu
+        return menu, menu_notes
 
     def build_llm_request(
         self,
@@ -476,6 +487,7 @@ class UserWorkflowExecutor:
         run_context: RunContext,
         menu: CanonicalMenu,
         llm_result: LlmResult,
+        menu_notes: tuple[str, ...],
         log_context: dict,
     ) -> None:
         if run_context.dry_run or self.email_client is None:
@@ -490,8 +502,12 @@ class UserWorkflowExecutor:
                         f"{SUBJECT_EMOJI} Meal plan for "
                         f"{format_date_range(run_context.week_start, run_context.week_end)}"
                     ),
-                    body=render_plain_text(llm_result.structured, menu, run_context.run_id),
-                    html_body=render_html(llm_result.structured, menu, run_context.run_id),
+                    body=render_plain_text(
+                        llm_result.structured, menu, run_context.run_id, menu_notes
+                    ),
+                    html_body=render_html(
+                        llm_result.structured, menu, run_context.run_id, menu_notes
+                    ),
                 ),
                 idempotency_key=f"{run_context.run_id}:{user.id}:email",
             )
@@ -638,6 +654,8 @@ class UserWorkflowExecutor:
         }
         if state.error is not None:
             metadata["error"] = state.error
+        if state.menu_notes:
+            metadata["menu_notes"] = list(state.menu_notes)
         if state.status == WorkflowStatus.FAILED:
             metadata["failed_step"] = state.failed_step
         if state.llm_attempts_summary is not None:
@@ -722,6 +740,50 @@ def _ensure_complete_requested_menu(menu: CanonicalMenu, user: UserConfig) -> No
                     f"{current.isoformat()} has no variants"
                 )
         current += timedelta(days=1)
+
+
+def check_dish_counts(
+    menu: CanonicalMenu, expected_variants_per_meal: Callable[[str], int | None]
+) -> tuple[str, ...]:
+    """Check each day's dish count per meal against what the provider usually offers.
+
+    More dishes than expected means our grouping of the provider's data is
+    wrong, so it fails. Fewer is a real (if shorter) menu, e.g. a holiday one:
+    it is delivered, and this returns one note per such day so the user knows
+    the scores cover fewer options. Zero dishes never gets here: the menu
+    counts as unavailable (`_ensure_complete_requested_menu`).
+    """
+    notes: list[str] = []
+    for day in menu.days:
+        checked = 0
+        short: list[tuple[str, int, int]] = []
+        for meal in day.meals:
+            expected = expected_variants_per_meal(meal.type)
+            if expected is None:
+                continue
+            checked += 1
+            count = len(meal.variants)
+            if count > expected:
+                raise ProviderNormalizationError(
+                    f"{day.date.isoformat()}: expected {expected} dishes for meal type "
+                    f"{meal.type!r}, got {count}"
+                )
+            if count < expected:
+                short.append((meal.type, count, expected))
+        if short:
+            notes.append(_day_menu_note(day, short, checked))
+    return tuple(notes)
+
+
+def _day_menu_note(day: CanonicalDay, short: list[tuple[str, int, int]], checked: int) -> str:
+    label = day.date.strftime("%d.%m")
+    counts = {(count, expected) for _, count, expected in short}
+    if len(short) == checked and len(counts) == 1:
+        count, expected = counts.pop()
+        option_word = "option" if count == 1 else "options"
+        return f"{label}: {count} {option_word} per meal instead of {expected}"
+    meals = ", ".join(f"{meal_type} {count}/{expected}" for meal_type, count, expected in short)
+    return f"{label}: {meals}"
 
 
 def _llm_failure_details(exc: Exception) -> LlmFailureDetails | None:
