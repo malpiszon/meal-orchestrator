@@ -134,8 +134,11 @@ def _build_batch_summary_message(
         color = COLOR_WARNING
     else:
         color = COLOR_SUCCESS
+    # The short-menu count stays in the prefix, so truncating the per-user
+    # notes below never hides that some menus may be incomplete.
+    noted_note = f" ({len(noted)} with menus that may be incomplete)" if noted else ""
     description = (
-        f"Run {run_id}: {len(completed)} completed, {len(failed)} failed "
+        f"Run {run_id}: {len(completed)} completed{noted_note}, {len(failed)} failed "
         f"(of {len(results)} batch-delivered)."
         f" {usage.describe()}"
     )

@@ -687,6 +687,51 @@ class TestNormalizeErrorCases:
                 expected_variants_per_meal=lambda _meal_type: 3,
             )
 
+    def test_raises_on_excess_dishes_in_a_later_meal_before_picking_sizes(self) -> None:
+        # Breakfast is short and lacks M, which alone would be an unpublished
+        # size; lunch has too many dishes, which is bad data and must win.
+        lunch = [
+            {**_PRODUCT_BREAKFAST_M, "id": 20 + i, "name": f"Lunch {i}"} for i in range(4)
+        ]
+        products = [_PRODUCT_BREAKFAST_L, *lunch]
+        results = [
+            {
+                "diet_variant_meal_type_id": 1,
+                "simple_product_id": _PRODUCT_BREAKFAST_L["id"],
+                "diet_variant_id": 1,
+                "configurable_product_id": 100,
+            }
+        ] + [
+            {
+                "diet_variant_meal_type_id": 3,
+                "simple_product_id": product["id"],
+                "diet_variant_id": 1,
+                "configurable_product_id": 200 + i,
+            }
+            for i, product in enumerate(lunch)
+        ]
+        includes = {
+            "diet_variant_meal_types": [_MEAL_TYPE_BREAKFAST, _MEAL_TYPE_LUNCH],
+            "simple_products": products,
+        }
+
+        with pytest.raises(
+            ValueError,
+            match=r"^ntfy: 2026-06-29: expected 3 dishes for meal type 'lunch', got 4$",
+        ):
+            normalize_ntfy_week(
+                raw_days=[_make_raw_day(results=results, includes=includes)],
+                provider_id="ntfy",
+                week_start=_WEEK_START,
+                week_end=_WEEK_END,
+                user_id="example",
+                purchased_meals=[
+                    PurchasedMeal(type="breakfast", size="M"),
+                    PurchasedMeal(type="lunch", size="M"),
+                ],
+                expected_variants_per_meal=lambda _meal_type: 3,
+            )
+
     def test_raises_when_two_products_share_a_dish_and_size(self) -> None:
         other_m = {**_PRODUCT_BREAKFAST_M, "id": 12, "name": "Jajecznica"}
         includes = {

@@ -115,15 +115,14 @@ def _normalize_day(
     # For each purchased meal, pick the matching size variant of every dish.
     # Fewer (or no) dishes than expected are handled for every provider alike,
     # on the canonical menu (see workflow.check_dish_counts).
-    canonical_meals: list[CanonicalMeal] = []
+    # Misgrouped data (too many dishes, or two dishes merged into one) is
+    # checked for every purchased meal before any size is picked, so it fails
+    # the day as bad data rather than looking like a size that isn't
+    # published yet — whichever meal the missing size is in.
     for pm in purchased_meals:
         dishes = groups.get(pm.type)
         if not dishes:
             continue
-
-        # Too many dishes means misgrouped data: check it before picking sizes,
-        # so an extra dish lacking the purchased size fails as bad data rather
-        # than looking like a size that isn't published yet.
         expected = expected_variants_per_meal(pm.type)
         if expected is not None and len(dishes) > expected:
             raise ValueError(
@@ -132,6 +131,11 @@ def _normalize_day(
         for size_variants in dishes.values():
             _ensure_one_product_per_size(size_variants)
 
+    canonical_meals: list[CanonicalMeal] = []
+    for pm in purchased_meals:
+        dishes = groups.get(pm.type)
+        if not dishes:
+            continue
         variants: list[MealVariant] = [
             _to_meal_variant(_pick_size(size_variants, pm.size), str(configurable_id))
             for configurable_id, size_variants in dishes.items()

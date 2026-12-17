@@ -173,5 +173,8 @@ class TestOpsMessages:
         message = _build_batch_summary_message("OPS_WEBHOOK", "run-1", results, usage)
 
         assert len(message.description) <= 4096
-        assert "30 completed, 300 failed" in message.description
+        assert (
+            "30 completed (30 with menus that may be incomplete), 300 failed"
+            in message.description
+        )
         assert "Total cost" in message.description
