@@ -329,6 +329,7 @@ def test_incomplete_menu_skips_llm_and_email(tmp_path, monkeypatch) -> None:
     assert llm.requests == []
     assert email.messages == []
     assert len(discord.messages) == 1
+    assert discord.messages[0].run_id == "run-1"
 
 
 def test_purchased_meal_with_no_variants_is_treated_as_menu_unavailable(
@@ -843,6 +844,7 @@ def test_plan_ready_message_omits_mo_web_link_when_delivery_failed(
 
     [message] = [m for m in discord.messages if m.title == "Meal plan ready"]
     assert message.description.endswith("is ready. Check it in your email.")
+    assert message.run_id == "run-1"
 
 
 def test_mo_web_skipped_on_dry_run(tmp_path) -> None:

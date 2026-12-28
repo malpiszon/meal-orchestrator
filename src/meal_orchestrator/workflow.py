@@ -547,6 +547,7 @@ class UserWorkflowExecutor:
             self.discord_client.notify(
                 DiscordMessage(
                     webhook_env=user.discord_webhook_env,
+                    run_id=run_context.run_id,
                     title="Meal plan ready",
                     description=(
                         f"Hey <@{user.discord_user_id}>, your meal plan for "
@@ -616,6 +617,7 @@ class UserWorkflowExecutor:
             self.discord_client.notify(
                 DiscordMessage(
                     webhook_env=user.discord_webhook_env,
+                    run_id=run_context.run_id,
                     title="Menu not available yet",
                     description=(
                         f"Hey <@{user.discord_user_id}>, the menu for "

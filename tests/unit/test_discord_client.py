@@ -18,6 +18,7 @@ _WEBHOOK_URL = "https://discord.com/api/webhooks/123/abc"
 def _make_message() -> DiscordMessage:
     return DiscordMessage(
         webhook_env=_WEBHOOK_ENV,
+        run_id="run-1",
         title="Meal plan ready",
         description="Hey <@123>, your meal plan for 2026-07-07–2026-07-11 is ready.",
         color=0x2ECC71,
@@ -60,18 +61,22 @@ class TestDiscordWebhookClientNotify:
             return _mock_urlopen()
 
         msg = _make_message()
-        with patch("urllib.request.urlopen", side_effect=side_effect):
+        with (
+            patch("urllib.request.urlopen", side_effect=side_effect),
+            patch("meal_orchestrator.delivery.discord.__version__", "1.2.3"),
+        ):
             DiscordWebhookClient().notify(msg)
 
         embed = captured["body"]["embeds"][0]
         assert embed["title"] == msg.title
         assert embed["description"] == msg.description
         assert embed["color"] == msg.color
+        assert embed["footer"] == {"text": "Meal Orchestrator 1.2.3 | run-1"}
 
     def test_raises_when_secret_not_set(self) -> None:
         client = DiscordWebhookClient()
         msg = DiscordMessage(
-            webhook_env="MISSING_DISCORD_ENV", title="T", description="D", color=0
+            webhook_env="MISSING_DISCORD_ENV", run_id="run-1", title="T", description="D", color=0
         )
         with pytest.raises(MissingSecretError):
             client.notify(msg)

@@ -127,6 +127,13 @@ class FakeEmailClient:
         self.idempotency_keys.append(idempotency_key)
 
 
+def assert_run_id_only_in_field(messages: list[DiscordMessage]) -> None:
+    """Every message carries the run's id (the footer shows it), and no description repeats it."""
+    [run_id] = {message.run_id for message in messages}
+    assert run_id
+    assert not any(run_id in message.description for message in messages)
+
+
 class FakeDiscordClient:
     def __init__(self) -> None:
         self.messages: list[DiscordMessage] = []
