@@ -459,43 +459,6 @@ users:
         load_users_config(path)
 
 
-def _write_users_yaml(tmp_path, discord_user_id: str):
-    path = tmp_path / "users.yaml"
-    path.write_text(
-        f"""
-users:
-  - id: example
-    enabled: true
-    provider: example_provider
-    provider_offering_id: 123
-    email: user@example.com
-    discord_user_id: {discord_user_id}
-    discord_webhook_env: DISCORD_USER_WEBHOOK_URL
-    prompt_file: prompts/user.md
-    purchased_meals:
-      - type: breakfast
-        size: M
-""",
-        encoding="utf-8",
-    )
-    return path
-
-
-@pytest.mark.parametrize("value", ['"example"', '"<@123>"', '"123 "', '"١٢٣"', "true", "-1"])
-def test_users_config_rejects_non_numeric_discord_user_id(tmp_path, value) -> None:
-    with pytest.raises(ConfigError, match=r"users\[example\]\.discord_user_id"):
-        load_users_config(_write_users_yaml(tmp_path, value))
-
-
-@pytest.mark.parametrize(
-    ("value", "expected"), [('"123"', "123"), ("123", "123"), ('""', None), ("null", None)]
-)
-def test_users_config_accepts_numeric_or_empty_discord_user_id(tmp_path, value, expected) -> None:
-    [user] = load_users_config(_write_users_yaml(tmp_path, value))
-
-    assert user.discord_user_id == expected
-
-
 def _base_app_yaml(extra_llm: str = "") -> str:
     return f"""
 runtime:

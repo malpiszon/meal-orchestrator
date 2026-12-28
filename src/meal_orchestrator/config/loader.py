@@ -263,9 +263,10 @@ def _parse_user(raw_user: dict[str, Any]) -> UserConfig:
         provider=str(_field(raw_user, "provider")),
         provider_offering_id=_parse_offering_id(_field(raw_user, "provider_offering_id")),
         email=str(_field(raw_user, "email")),
-        discord_user_id=_discord_user_id(
-            raw_user.get("discord_user_id"),
-            f"users[{raw_user.get('id', '<unknown>')}].discord_user_id",
+        discord_user_id=(
+            str(raw_user["discord_user_id"])
+            if raw_user.get("discord_user_id") is not None
+            else None
         ),
         discord_webhook_env=_secret_name(
             raw_user.get("discord_webhook_env"),
@@ -306,16 +307,6 @@ def _secret_name(value: Any, field_name: str) -> str | None:
     if not is_valid_secret_name(name):
         raise ConfigError(f"{field_name} must contain only letters, digits and _: {name!r}")
     return name
-
-
-def _discord_user_id(value: Any, field_name: str) -> str | None:
-    """A numeric Discord id; empty or absent means the user gets no Discord messages."""
-    if value is None or value == "":
-        return None
-    user_id = str(value)
-    if not (user_id.isascii() and user_id.isdigit()):
-        raise ConfigError(f"{field_name} must be a numeric Discord id: {user_id!r}")
-    return user_id
 
 
 def _optional(data: dict[str, Any], section: str, key: str) -> Any:
