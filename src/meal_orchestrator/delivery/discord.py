@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import http.client
 import json
 import logging
 from datetime import UTC, datetime
@@ -24,6 +25,13 @@ _CONTAINER = 17
 
 _BASE_DELAY = 1.0
 _BACKOFF_FACTOR = 2.0
+
+
+class InvalidWebhookUrlError(ValueError):
+    """The webhook URL is malformed. Never quotes it: the URL is a secret."""
+
+    def __init__(self, webhook_env: str) -> None:
+        super().__init__(f"the webhook URL in {webhook_env} is malformed")
 
 
 class DiscordWebhookClient:
@@ -51,9 +59,14 @@ class DiscordWebhookClient:
         }
 
         def _call() -> None:
-            post_json(
-                webhook_url, headers=headers, body=body, timeout_seconds=self._timeout_seconds
-            )
+            try:
+                post_json(
+                    webhook_url, headers=headers, body=body, timeout_seconds=self._timeout_seconds
+                )
+            except (ValueError, http.client.InvalidURL):
+                # `from None`: these errors quote the URL, which holds the webhook's
+                # token, and a chained cause would put it into logged tracebacks.
+                raise InvalidWebhookUrlError(message.webhook_env) from None
 
         with_retries(
             _call,

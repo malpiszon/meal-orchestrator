@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import json
+import traceback
 import urllib.error
 from unittest.mock import MagicMock, patch
 
 import pytest
 
-from meal_orchestrator.delivery.discord import DiscordWebhookClient
+from meal_orchestrator.delivery.discord import DiscordWebhookClient, InvalidWebhookUrlError
 from meal_orchestrator.domain import DiscordMessage
 from meal_orchestrator.retries import RetryError
 from meal_orchestrator.secrets import MissingSecretError
@@ -124,6 +125,25 @@ class TestDiscordWebhookClientNotify:
         )
         with pytest.raises(MissingSecretError):
             client.notify(msg)
+
+    @pytest.mark.parametrize("mention_user_id", [None, "123"])
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "discord.com/api/webhooks/123/token",
+            "https://127.0.0.1:1/api/web hooks/123/token",
+        ],
+    )
+    def test_malformed_url_error_does_not_quote_the_url(
+        self, monkeypatch: pytest.MonkeyPatch, url: str, mention_user_id: str | None
+    ) -> None:
+        monkeypatch.setenv(_WEBHOOK_ENV, url)
+
+        # urlopen isn't mocked: urllib rejects these URLs before connecting.
+        with pytest.raises(InvalidWebhookUrlError, match=_WEBHOOK_ENV) as exc_info:
+            DiscordWebhookClient().notify(_make_message(mention_user_id))
+
+        assert "123/token" not in "".join(traceback.format_exception(exc_info.value))
 
     def test_retries_on_429_and_succeeds(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv(_WEBHOOK_ENV, _WEBHOOK_URL)
