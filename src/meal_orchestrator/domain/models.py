@@ -168,6 +168,9 @@ class DiscordMessage:
     title: str
     description: str
     color: int
+    # The only user the message may notify (the description holds the mention itself);
+    # None for operational messages.
+    mention_user_id: str | None = None
 
 
 class WorkflowStatus(StrEnum):

@@ -15,13 +15,14 @@ _WEBHOOK_ENV = "DISCORD_TEST_WEBHOOK_URL"
 _WEBHOOK_URL = "https://discord.com/api/webhooks/123/abc"
 
 
-def _make_message() -> DiscordMessage:
+def _make_message(mention_user_id: str | None = None) -> DiscordMessage:
     return DiscordMessage(
         webhook_env=_WEBHOOK_ENV,
         run_id="run-1",
         title="Meal plan ready",
         description="Hey <@123>, your meal plan for 2026-07-07–2026-07-11 is ready.",
         color=0x2ECC71,
+        mention_user_id=mention_user_id,
     )
 
 
@@ -72,6 +73,49 @@ class TestDiscordWebhookClientNotify:
         assert embed["description"] == msg.description
         assert embed["color"] == msg.color
         assert embed["footer"] == {"text": "Meal Orchestrator 1.2.3 | run-1"}
+
+    def test_message_without_mention_is_a_plain_embed(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv(_WEBHOOK_ENV, _WEBHOOK_URL)
+        with patch("urllib.request.urlopen", return_value=_mock_urlopen()) as urlopen:
+            DiscordWebhookClient().notify(_make_message())
+
+        assert json.loads(urlopen.call_args.args[0].data).keys() == {"username", "embeds"}
+
+    @pytest.mark.parametrize(
+        ("url", "expected_url"),
+        [
+            (_WEBHOOK_URL, f"{_WEBHOOK_URL}?with_components=true"),
+            (f"{_WEBHOOK_URL}?thread_id=1", f"{_WEBHOOK_URL}?thread_id=1&with_components=true"),
+        ],
+    )
+    def test_message_with_mention_is_a_container_notifying_only_that_user(
+        self, monkeypatch: pytest.MonkeyPatch, url: str, expected_url: str
+    ) -> None:
+        monkeypatch.setenv(_WEBHOOK_ENV, url)
+        msg = _make_message("123")
+        with (
+            patch("urllib.request.urlopen", return_value=_mock_urlopen()) as urlopen,
+            patch("meal_orchestrator.delivery.discord.__version__", "1.2.3"),
+        ):
+            DiscordWebhookClient().notify(msg)
+
+        request = urlopen.call_args.args[0]
+        assert request.full_url == expected_url
+        body = json.loads(request.data)
+        # Discord rejects content or embeds next to the Components V2 flag.
+        assert body.keys() == {"username", "flags", "allowed_mentions", "components"}
+        assert body["flags"] == 32768
+        assert body["allowed_mentions"] == {"users": ["123"]}
+        [container] = body["components"]
+        assert container["type"] == 17
+        assert container["accent_color"] == msg.color
+        assert {text["type"] for text in container["components"]} == {10}
+        title, description, footer = [text["content"] for text in container["components"]]
+        assert title == f"**{msg.title}**"
+        assert description == msg.description
+        assert footer.startswith("-# Meal Orchestrator 1.2.3 | run-1 • <t:")
 
     def test_raises_when_secret_not_set(self) -> None:
         client = DiscordWebhookClient()

@@ -34,7 +34,10 @@ from meal_orchestrator.llm import (
     OpenRouterHttpError,
     OpenRouterResponseError,
 )
-from meal_orchestrator.ops_notifications import notify_mo_web_delivery_failed
+from meal_orchestrator.ops_notifications import (
+    notify_mo_web_delivery_failed,
+    notify_user_message_failed,
+)
 from meal_orchestrator.prompt_builder import build_prompt_payload
 from meal_orchestrator.providers import (
     MenuUnavailableError,
@@ -543,18 +546,39 @@ class UserWorkflowExecutor:
                 "Check it in your email or at "
                 f"{self.mo_web_client.dashboard_url}"
             )
+        self._send_user_message(
+            user,
+            run_context,
+            title="Meal plan ready",
+            description=(
+                f"Hey <@{user.discord_user_id}>, your meal plan for "
+                f"{format_date_range(run_context.week_start, run_context.week_end)} "
+                f"is ready. {where}"
+            ),
+            color=COLOR_SUCCESS,
+            log_context=log_context,
+        )
+
+    def _send_user_message(
+        self,
+        user: UserConfig,
+        run_context: RunContext,
+        *,
+        title: str,
+        description: str,
+        color: int,
+        log_context: dict,
+    ) -> None:
+        """Best effort: a failure alerts ops and never fails the user's workflow."""
         try:
             self.discord_client.notify(
                 DiscordMessage(
                     webhook_env=user.discord_webhook_env,
                     run_id=run_context.run_id,
-                    title="Meal plan ready",
-                    description=(
-                        f"Hey <@{user.discord_user_id}>, your meal plan for "
-                        f"{format_date_range(run_context.week_start, run_context.week_end)} "
-                        f"is ready. {where}"
-                    ),
-                    color=COLOR_SUCCESS,
+                    title=title,
+                    description=description,
+                    color=color,
+                    mention_user_id=user.discord_user_id,
                 )
             )
             logger.info("discord notification processed", extra={**log_context, "step": "discord"})
@@ -562,7 +586,15 @@ class UserWorkflowExecutor:
             logger.warning(
                 "discord user notification failed (best effort)",
                 exc_info=True,
-                extra={**log_context, "step": "discord", "error": str(exc)},
+                extra={**log_context, "step": "discord", "title": title, "error": str(exc)},
+            )
+            notify_user_message_failed(
+                discord_client=self.discord_client,
+                app_config=self.app_config,
+                run_id=run_context.run_id,
+                user_id=user.id,
+                title=title,
+                error=exc,
             )
 
     def _deliver_to_mo_web(
@@ -613,26 +645,18 @@ class UserWorkflowExecutor:
     ) -> None:
         if not _discord_enabled(run_context, user):
             return
-        try:
-            self.discord_client.notify(
-                DiscordMessage(
-                    webhook_env=user.discord_webhook_env,
-                    run_id=run_context.run_id,
-                    title="Menu not available yet",
-                    description=(
-                        f"Hey <@{user.discord_user_id}>, the menu for "
-                        f"{format_date_range(run_context.week_start, run_context.week_end)} "
-                        "is not available yet."
-                    ),
-                    color=COLOR_WARNING,
-                )
-            )
-        except Exception as exc:
-            logger.warning(
-                "discord user notification failed for menu unavailable (best effort)",
-                exc_info=True,
-                extra={**log_context, "step": "discord", "error": str(exc)},
-            )
+        self._send_user_message(
+            user,
+            run_context,
+            title="Menu not available yet",
+            description=(
+                f"Hey <@{user.discord_user_id}>, the menu for "
+                f"{format_date_range(run_context.week_start, run_context.week_end)} "
+                "is not available yet."
+            ),
+            color=COLOR_WARNING,
+            log_context=log_context,
+        )
 
     def _save_metadata(
         self,

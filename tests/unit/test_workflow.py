@@ -5,6 +5,8 @@ from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
+import pytest
+
 from meal_orchestrator import __version__
 from meal_orchestrator.artifacts import ArtifactStore
 from meal_orchestrator.config.models import ArtifactConfig
@@ -929,6 +931,67 @@ def test_execute_from_llm_result_mo_web_failure_keeps_success(tmp_path) -> None:
     assert result.failed_step is None
     assert len(email.messages) == 1
     assert len(mo_web.payloads) == 1
+
+
+_USER_MESSAGES = [
+    (True, WorkflowStatus.COMPLETED, "Meal plan ready"),
+    (False, WorkflowStatus.MENU_UNAVAILABLE, "Menu not available yet"),
+]
+
+
+@pytest.mark.parametrize(("complete", "status", "title"), _USER_MESSAGES)
+def test_user_message_mentions_the_user(
+    tmp_path, monkeypatch, complete, status, title
+) -> None:
+    monkeypatch.setenv("DISCORD_USER_WEBHOOK_URL", "https://example.com/user")
+    discord = FakeDiscordClient()
+
+    result = _executor(
+        tmp_path, FakeProvider(complete=complete), FakeLlmClient(), FakeEmailClient(), discord
+    ).execute(_mo_web_user(tmp_path), _context(dry_run=False))
+
+    assert result.status == status
+    [message] = discord.messages
+    assert message.title == title
+    assert message.mention_user_id == "123"
+    assert message.description.startswith("Hey <@123>, ")
+
+
+@pytest.mark.parametrize("ops_fails", [False, True])
+@pytest.mark.parametrize(("complete", "status", "title"), _USER_MESSAGES)
+def test_failed_user_message_alerts_ops_and_keeps_the_result(
+    tmp_path, monkeypatch, complete, status, title, ops_fails
+) -> None:
+    monkeypatch.setenv("DISCORD_USER_WEBHOOK_URL", "https://example.com/user")
+    monkeypatch.setenv("DISCORD_OPS_WEBHOOK_URL", "https://example.com/ops")
+    failing = {"DISCORD_USER_WEBHOOK_URL"} | ({"DISCORD_OPS_WEBHOOK_URL"} if ops_fails else set())
+    discord = RejectingDiscordClient(failing)
+
+    result = _executor(
+        tmp_path, FakeProvider(complete=complete), FakeLlmClient(), FakeEmailClient(), discord
+    ).execute(_mo_web_user(tmp_path), _context(dry_run=False))
+
+    assert result.status == status
+    user_message, alert = discord.messages
+    assert user_message.title == title
+    assert alert.webhook_env == "DISCORD_OPS_WEBHOOK_URL"
+    assert alert.title == "User notification failed"
+    assert title in alert.description
+    assert "HTTP Error 400" in alert.description
+    assert alert.mention_user_id is None
+
+
+class RejectingDiscordClient(FakeDiscordClient):
+    """Records every message, then fails those sent to one of `webhook_envs`."""
+
+    def __init__(self, webhook_envs: set[str]) -> None:
+        super().__init__()
+        self.webhook_envs = webhook_envs
+
+    def notify(self, message) -> None:
+        super().notify(message)
+        if message.webhook_env in self.webhook_envs:
+            raise RuntimeError("HTTP Error 400: Bad Request")
 
 
 def _executor(
