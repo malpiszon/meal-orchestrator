@@ -4,7 +4,7 @@ import json
 import logging
 from datetime import UTC, datetime
 
-from meal_orchestrator import APP_NAME, USER_AGENT
+from meal_orchestrator import APP_NAME, USER_AGENT, __version__
 from meal_orchestrator.domain import DiscordMessage
 from meal_orchestrator.http import post_json
 from meal_orchestrator.retries import is_transient_http_error, with_retries
@@ -13,6 +13,7 @@ from meal_orchestrator.secrets import require_secret
 logger = logging.getLogger(__name__)
 
 COLOR_SUCCESS = 0x2ECC71
+COLOR_INFO = 0x3498DB
 COLOR_WARNING = 0xF39C12
 COLOR_ERROR = 0xE74C3C
 
@@ -39,7 +40,7 @@ class DiscordWebhookClient:
                     "title": message.title,
                     "description": message.description,
                     "color": message.color,
-                    "footer": {"text": APP_NAME},
+                    "footer": {"text": f"{APP_NAME} {__version__} | {message.run_id}"},
                     "timestamp": datetime.now(UTC).isoformat(),
                 }
             ],

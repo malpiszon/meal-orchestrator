@@ -164,6 +164,7 @@ class EmailMessage:
 @dataclass(frozen=True)
 class DiscordMessage:
     webhook_env: str
+    run_id: str
     title: str
     description: str
     color: int

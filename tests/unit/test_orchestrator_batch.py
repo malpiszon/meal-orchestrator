@@ -14,6 +14,7 @@ from meal_orchestrator.batch_runner import (
 )
 from meal_orchestrator.config import AppConfig
 from meal_orchestrator.config.models import BatchConfig
+from meal_orchestrator.delivery.discord import COLOR_INFO, COLOR_WARNING
 from meal_orchestrator.domain import LlmResult, ProviderMenuRequest, ProviderResult, WorkflowStatus
 from meal_orchestrator.orchestrator import RunOptions, RunOrchestrator
 from meal_orchestrator.providers import ProviderAdapter
@@ -21,6 +22,7 @@ from tests.unit.helpers import (
     FakeDiscordClient,
     FakeEmailClient,
     app_config,
+    assert_run_id_only_in_field,
     canonical_menu,
     week_assessment,
 )
@@ -650,6 +652,8 @@ def test_batch_summary_includes_aggregate_cost_tokens_and_time(tmp_path, monkeyp
     submitted_msg = next(m for m in discord.messages if m.title == "Batch submitted")
     assert "batch-1" in submitted_msg.description
     assert "1 user(s)" in submitted_msg.description
+    assert submitted_msg.color == COLOR_INFO
+    assert_run_id_only_in_field(discord.messages)
     assert discord.messages.index(submitted_msg) < discord.messages.index(summary_msg)
 
 
@@ -863,9 +867,10 @@ def test_batch_mode_falls_back_to_sync_when_batch_times_out(tmp_path, monkeypatc
     assert results[0].status == WorkflowStatus.COMPLETED
     assert not (tmp_path / "batch_state" / "pending_batch.json").exists()
     fallback_msg = next(
-        m for m in discord.messages if "falling back to synchronous" in m.description
+        m for m in discord.messages if "Falling back to synchronous" in m.description
     )
-    assert fallback_msg.color is not None
+    assert fallback_msg.color == COLOR_WARNING
+    assert_run_id_only_in_field(discord.messages)
 
 
 def test_batch_resume_deadline_counts_from_original_submission_not_resume_time(
@@ -1236,7 +1241,7 @@ def test_batch_submission_falls_back_to_sync_when_lock_already_held(tmp_path, mo
     # timeout/failure fallback does — silently falling back to full-price
     # synchronous calls with only a log line would go unnoticed.
     fallback_msg = next(
-        m for m in discord.messages if "falling back to synchronous" in m.description
+        m for m in discord.messages if "Falling back to synchronous" in m.description
     )
     assert "run lock already held" in fallback_msg.description
 

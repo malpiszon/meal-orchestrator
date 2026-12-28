@@ -207,7 +207,7 @@ class TestMoWebFailureDescription:
         )
 
         description = mo_web_failure_description(
-            run_id="run-1", user_id="example", week_start=date(2026, 10, 5), error=error
+            user_id="example", week_start=date(2026, 10, 5), error=error
         )
 
         assert "user example" in description
@@ -220,14 +220,13 @@ class TestMoWebFailureDescription:
         error = RetryError("failed after 3 attempt(s)", _http_error(503, {"error": "x"}))
 
         description = mo_web_failure_description(
-            run_id="run-1", user_id="example", week_start=date(2026, 10, 5), error=error
+            user_id="example", week_start=date(2026, 10, 5), error=error
         )
 
         assert "HTTP 503" in description
 
     def test_network_error_uses_exception_text(self) -> None:
         description = mo_web_failure_description(
-            run_id="run-1",
             user_id="example",
             week_start=date(2026, 10, 5),
             error=urllib.error.URLError("connection refused"),
@@ -240,7 +239,7 @@ class TestMoWebFailureDescription:
         error = _http_error(400, {"error": "invalid_payload", "issues": issues})
 
         description = mo_web_failure_description(
-            run_id="run-1", user_id="example", week_start=date(2026, 10, 5), error=error
+            user_id="example", week_start=date(2026, 10, 5), error=error
         )
 
         assert len(description) <= 4096

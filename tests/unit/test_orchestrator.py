@@ -16,6 +16,7 @@ from tests.unit.helpers import (
     FakeDiscordClient,
     FakeEmailClient,
     app_config,
+    assert_run_id_only_in_field,
     canonical_menu,
     user_config,
     week_assessment,
@@ -249,6 +250,7 @@ def test_orchestrator_sends_operational_notification_on_completed(tmp_path, monk
     ops_msg = discord.messages[-1]
     assert ops_msg.webhook_env == "DISCORD_OPS_WEBHOOK_URL"
     assert "completed" in ops_msg.description
+    assert_run_id_only_in_field(discord.messages)
 
 
 def test_operational_notification_includes_retry_count(tmp_path, monkeypatch) -> None:
@@ -273,10 +275,7 @@ def test_operational_notification_includes_retry_count(tmp_path, monkeypatch) ->
 
     assert result[0].status == WorkflowStatus.COMPLETED
     ops_msg = discord.messages[-1]
-    # Run id and retry count share a single parenthetical, e.g. "(run <id>, 2 retries)" —
-    # not two separate ones back to back like "(run <id>). (2 retries)".
-    assert ", 2 retries)" in ops_msg.description
-    assert "). (2 retries)" not in ops_msg.description
+    assert "Workflow completed for user alan (2 retries)." in ops_msg.description
     user_msg = next(m for m in discord.messages if m.webhook_env != "DISCORD_OPS_WEBHOOK_URL")
     assert "retr" not in user_msg.description
 
@@ -403,6 +402,7 @@ def test_orchestrator_sends_operational_notification_on_failure(tmp_path, monkey
     assert result[0].status == WorkflowStatus.FAILED
     assert discord.messages[0].webhook_env == "DISCORD_OPS_WEBHOOK_URL"
     assert "step provider" in discord.messages[0].description
+    assert_run_id_only_in_field(discord.messages)
     assert "provider exploded" in discord.messages[0].description
 
 
@@ -650,6 +650,7 @@ def test_capability_check_failure_sends_ops_notification(tmp_path, monkeypatch) 
     assert len(discord.messages) == 1
     assert discord.messages[0].webhook_env == "DISCORD_OPS_WEBHOOK_URL"
     assert "Capability check failed" in discord.messages[0].description
+    assert_run_id_only_in_field(discord.messages)
 
 
 def test_capability_check_failure_suppresses_ops_notification_on_dry_run(

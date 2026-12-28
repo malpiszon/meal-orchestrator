@@ -42,6 +42,8 @@ to the menu provider. Once a user's menu is fetched, the remaining steps
 (default 5). The run also sends an operational Discord notification per user
 summarizing success/failure (batch mode, see Known limitations, instead
 summarizes successes into one message and only pages per-user on failure).
+Every Discord message has the app version and the run id in its footer; green
+means success, blue information, orange a warning and red an error.
 If a user's menu isn't published yet for the target week, that user's
 LLM/email/delivery steps are skipped and a status notification is sent
 instead of treating it as an error.

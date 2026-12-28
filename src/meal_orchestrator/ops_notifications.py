@@ -20,7 +20,6 @@ def notify_safely(
     discord_client: DiscordClient,
     message: DiscordMessage,
     *,
-    run_id: str,
     step: str,
     user_id: str | None = None,
 ) -> None:
@@ -30,7 +29,7 @@ def notify_safely(
     try:
         discord_client.notify(message)
     except Exception:
-        extra = {"run_id": run_id, "step": step}
+        extra = {"run_id": message.run_id, "step": step}
         if user_id is not None:
             extra["user_id"] = user_id
         logger.warning("operational discord notification failed", exc_info=True, extra=extra)
@@ -79,7 +78,6 @@ def build_ops_notifier(
         notify_safely(
             discord_client,
             _build_message(webhook_env, user_id, run_id, result, model),
-            run_id=run_id,
             step="ops_notify",
             user_id=user_id,
         )
@@ -103,11 +101,11 @@ def notify_capability_check_failed(
         discord_client,
         DiscordMessage(
             webhook_env=webhook_env,
+            run_id=run_id,
             title="Workflow aborted",
-            description=f"Capability check failed for model {model} (run {run_id}): {error}",
+            description=f"Capability check failed for model {model}: {error}",
             color=COLOR_ERROR,
         ),
-        run_id=run_id,
         step="capability_check",
     )
 
@@ -134,30 +132,25 @@ def notify_mo_web_delivery_failed(
         discord_client,
         DiscordMessage(
             webhook_env=webhook_env,
+            run_id=run_id,
             title="mo-web delivery failed",
             description=mo_web_failure_description(
-                run_id=run_id, user_id=user_id, week_start=week_start, error=error
+                user_id=user_id, week_start=week_start, error=error
             ),
             color=COLOR_ERROR,
         ),
-        run_id=run_id,
         step="mo_web",
         user_id=user_id,
     )
 
 
-def mo_web_failure_description(
-    *, run_id: str, user_id: str, week_start: date, error: Exception
-) -> str:
+def mo_web_failure_description(*, user_id: str, week_start: date, error: Exception) -> str:
     """Describe a failed mo-web delivery: HTTP status plus mo-web's `error` and the
     first few `issues`, kept under Discord's embed limit. The full list is in the
     log and the saved mo_web_payload.json can be re-POSTed after a fix.
     """
     cause = error.last_exception if isinstance(error, RetryError) else error
-    header = (
-        f"mo-web delivery failed for user {user_id}, "
-        f"week {week_start.isoformat()} (run {run_id})"
-    )
+    header = f"mo-web delivery failed for user {user_id}, week {week_start.isoformat()}"
     if not isinstance(cause, urllib.error.HTTPError):
         return truncate_description(f"{header}: {cause}")
     lines = [f"{header}: HTTP {cause.code}"]
@@ -197,8 +190,7 @@ def _build_message(
     webhook_env: str, user_id: str, run_id: str, result: WorkflowResult, expected_model: str
 ) -> DiscordMessage:
     if result.status == WorkflowStatus.COMPLETED:
-        run_note = _run_note(run_id, result.retry_count)
-        description = f"Workflow completed for user {user_id} {run_note}."
+        description = f"Workflow completed for user {user_id}{_retry_note(result.retry_count)}."
         color = COLOR_SUCCESS
         if result.model and result.model != expected_model:
             description += (
@@ -211,6 +203,7 @@ def _build_message(
         description += f" {_stats_note(result)}"
         return DiscordMessage(
             webhook_env=webhook_env,
+            run_id=run_id,
             title="Workflow completed",
             description=description,
             color=color,
@@ -219,13 +212,14 @@ def _build_message(
         detail = result.detail or "unknown reason"
         return DiscordMessage(
             webhook_env=webhook_env,
+            run_id=run_id,
             title="Menu unavailable",
-            description=f"Menu unavailable for user {user_id} (run {run_id}): {detail}",
+            description=f"Menu unavailable for user {user_id}: {detail}",
             color=COLOR_WARNING,
         )
     failed_step = result.failed_step or "unknown"
     description = (
-        f"Workflow failed for user {user_id} (run {run_id}) at step {failed_step}: "
+        f"Workflow failed for user {user_id} at step {failed_step}: "
         # The underlying error message already states the attempt count
         # (e.g. "failed after 3 attempt(s)"), so no separate retry note here.
         f"{result.detail or 'unknown error'}"
@@ -233,6 +227,7 @@ def _build_message(
     description += f" {_stats_note(result)}"
     return DiscordMessage(
         webhook_env=webhook_env,
+        run_id=run_id,
         title="Workflow failed",
         description=description,
         color=COLOR_ERROR,
@@ -248,10 +243,10 @@ def menu_notes_sentence(menu_notes: tuple[str, ...]) -> str:
     return f"Menu may be incomplete (fewer dishes than usual): {'; '.join(menu_notes)}."
 
 
-def _run_note(run_id: str, retry_count: int | None) -> str:
+def _retry_note(retry_count: int | None) -> str:
     if not retry_count:
-        return f"(run {run_id})"
-    return f"(run {run_id}, {retry_count} retr{'y' if retry_count == 1 else 'ies'})"
+        return ""
+    return f" ({retry_count} retr{'y' if retry_count == 1 else 'ies'})"
 
 
 def _stats_note(result: WorkflowResult) -> str:

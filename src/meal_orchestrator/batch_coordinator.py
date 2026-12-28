@@ -22,7 +22,12 @@ from meal_orchestrator.batch_runner import (
 )
 from meal_orchestrator.config import AUTO_ROUTER_MODEL, AppConfig
 from meal_orchestrator.delivery import DiscordClient
-from meal_orchestrator.delivery.discord import COLOR_ERROR, COLOR_SUCCESS, COLOR_WARNING
+from meal_orchestrator.delivery.discord import (
+    COLOR_ERROR,
+    COLOR_INFO,
+    COLOR_SUCCESS,
+    COLOR_WARNING,
+)
 from meal_orchestrator.domain import DiscordMessage, LlmResult, WorkflowResult, WorkflowStatus
 from meal_orchestrator.llm import (
     PENDING_STATUSES,
@@ -138,7 +143,7 @@ def _build_batch_summary_message(
     # notes below never hides that some menus may be incomplete.
     noted_note = f" ({len(noted)} with menus that may be incomplete)" if noted else ""
     description = (
-        f"Run {run_id}: {len(completed)} completed{noted_note}, {len(failed)} failed "
+        f"{len(completed)} completed{noted_note}, {len(failed)} failed "
         f"(of {len(results)} batch-delivered)."
         f" {usage.describe()}"
     )
@@ -152,6 +157,7 @@ def _build_batch_summary_message(
         description += f" {uid}: {menu_notes_sentence(results[uid].menu_notes)}"
     return DiscordMessage(
         webhook_env=webhook_env,
+        run_id=run_id,
         title="Batch run summary",
         description=truncate_description(description),
         color=color,
@@ -742,7 +748,6 @@ class BatchCoordinator:
         notify_safely(
             discord_client,
             _build_batch_summary_message(webhook_env, run_id, results, usage),
-            run_id=run_id,
             step="batch_summary",
         )
 
@@ -767,15 +772,15 @@ class BatchCoordinator:
             discord_client,
             DiscordMessage(
                 webhook_env=webhook_env,
+                run_id=run_id,
                 title="Batch submitted",
                 description=(
-                    f"Run {run_id}: batch {batch_id} submitted for {user_count} user(s) "
+                    f"Batch {batch_id} submitted for {user_count} user(s) "
                     f"with model {model}; polling until "
                     f"{deadline.strftime('%Y-%m-%d %H:%M')} UTC."
                 ),
-                color=COLOR_WARNING,
+                color=COLOR_INFO,
             ),
-            run_id=run_id,
             step="batch_submitted",
         )
 
@@ -787,12 +792,10 @@ class BatchCoordinator:
             discord_client,
             DiscordMessage(
                 webhook_env=webhook_env,
+                run_id=run_id,
                 title="Batch processing fell back to synchronous",
-                description=(
-                    f"Run {run_id}: {reason}; falling back to synchronous per-user calls."
-                ),
+                description=f"Falling back to synchronous per-user calls: {reason}.",
                 color=COLOR_WARNING,
             ),
-            run_id=run_id,
             step="batch_fallback",
         )
