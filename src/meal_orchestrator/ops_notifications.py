@@ -144,6 +144,35 @@ def notify_mo_web_delivery_failed(
     )
 
 
+def notify_user_message_failed(
+    *,
+    discord_client: DiscordClient,
+    app_config: AppConfig,
+    run_id: str,
+    user_id: str,
+    title: str,
+    error: Exception,
+) -> None:
+    """Alert ops that a user's Discord message (`title`) wasn't delivered."""
+    webhook_env = ops_webhook_env(app_config)
+    if webhook_env is None:
+        return
+    notify_safely(
+        discord_client,
+        DiscordMessage(
+            webhook_env=webhook_env,
+            run_id=run_id,
+            title="User notification failed",
+            description=truncate_description(
+                f'Discord message "{title}" not delivered to user {user_id}: {error}'
+            ),
+            color=COLOR_ERROR,
+        ),
+        step="discord",
+        user_id=user_id,
+    )
+
+
 def mo_web_failure_description(*, user_id: str, week_start: date, error: Exception) -> str:
     """Describe a failed mo-web delivery: HTTP status plus mo-web's `error` and the
     first few `issues`, kept under Discord's embed limit. The full list is in the

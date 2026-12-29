@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import http.client
 import json
 import logging
 from datetime import UTC, datetime
@@ -17,8 +18,20 @@ COLOR_INFO = 0x3498DB
 COLOR_WARNING = 0xF39C12
 COLOR_ERROR = 0xE74C3C
 
+# Components V2 (https://docs.discord.com/developers/components/reference).
+_FLAG_COMPONENTS_V2 = 1 << 15
+_TEXT_DISPLAY = 10
+_CONTAINER = 17
+
 _BASE_DELAY = 1.0
 _BACKOFF_FACTOR = 2.0
+
+
+class InvalidWebhookUrlError(ValueError):
+    """The webhook URL is malformed. Never quotes it: the URL is a secret."""
+
+    def __init__(self, webhook_env: str) -> None:
+        super().__init__(f"the webhook URL in {webhook_env} is malformed")
 
 
 class DiscordWebhookClient:
@@ -33,18 +46,12 @@ class DiscordWebhookClient:
 
     def notify(self, message: DiscordMessage) -> None:
         webhook_url = require_secret(message.webhook_env)
-        payload = {
-            "username": APP_NAME,
-            "embeds": [
-                {
-                    "title": message.title,
-                    "description": message.description,
-                    "color": message.color,
-                    "footer": {"text": f"{APP_NAME} {__version__} | {message.run_id}"},
-                    "timestamp": datetime.now(UTC).isoformat(),
-                }
-            ],
-        }
+        if message.mention_user_id is None:
+            payload = _embed_payload(message)
+        else:
+            payload = _mention_payload(message, message.mention_user_id)
+            # Without it Discord ignores components sent to a plain webhook.
+            webhook_url += ("&" if "?" in webhook_url else "?") + "with_components=true"
         body = json.dumps(payload).encode("utf-8")
         headers = {
             "Content-Type": "application/json",
@@ -52,9 +59,14 @@ class DiscordWebhookClient:
         }
 
         def _call() -> None:
-            post_json(
-                webhook_url, headers=headers, body=body, timeout_seconds=self._timeout_seconds
-            )
+            try:
+                post_json(
+                    webhook_url, headers=headers, body=body, timeout_seconds=self._timeout_seconds
+                )
+            except (ValueError, http.client.InvalidURL):
+                # `from None`: these errors quote the URL, which holds the webhook's
+                # token, and a chained cause would put it into logged tracebacks.
+                raise InvalidWebhookUrlError(message.webhook_env) from None
 
         with_retries(
             _call,
@@ -65,3 +77,44 @@ class DiscordWebhookClient:
             operation_name=f"discord webhook env={message.webhook_env}",
         )
         logger.info("discord notification sent: webhook_env=%s", message.webhook_env)
+
+
+def _embed_payload(message: DiscordMessage) -> dict:
+    return {
+        "username": APP_NAME,
+        "embeds": [
+            {
+                "title": message.title,
+                "description": message.description,
+                "color": message.color,
+                "footer": {"text": _footer(message)},
+                "timestamp": datetime.now(UTC).isoformat(),
+            }
+        ],
+    }
+
+
+def _mention_payload(message: DiscordMessage, user_id: str) -> dict:
+    """An embed lookalike made of components: a mention in an embed doesn't notify the user."""
+    sent_at = int(datetime.now(UTC).timestamp())
+    texts = [
+        f"**{message.title}**",
+        message.description,
+        f"-# {_footer(message)} • <t:{sent_at}:f>",
+    ]
+    return {
+        "username": APP_NAME,
+        "flags": _FLAG_COMPONENTS_V2,
+        "allowed_mentions": {"users": [user_id]},
+        "components": [
+            {
+                "type": _CONTAINER,
+                "accent_color": message.color,
+                "components": [{"type": _TEXT_DISPLAY, "content": text} for text in texts],
+            }
+        ],
+    }
+
+
+def _footer(message: DiscordMessage) -> str:
+    return f"{APP_NAME} {__version__} | {message.run_id}"

@@ -32,8 +32,8 @@ For each configured user, per run:
 5. Render the assessment as plain text and email it.
 6. Optionally deliver the week (menu + every variant's score) to the mo-web
    dashboard, best-effort (`delivery.mo_web`, see `delivery/mo_web.py`).
-7. Post a Discord notification pointing to the email, plus a link to the
-   mo-web dashboard when step 6 succeeded.
+7. Post a Discord notification that mentions the user and points to the
+   email, plus a link to the mo-web dashboard when step 6 succeeded.
 
 A run fetches every user's menu (step 1) sequentially, one at a time — this
 is deliberate, so a growing number of users never sends concurrent requests
@@ -300,8 +300,9 @@ manual trigger; see `.github/workflows/auto-release.yml`.
   and OpenRouter calls retry transient errors with backoff; config loading
   and normalization fail fast; email delivery retries and blocks the
   workflow on exhaustion; Discord notifications and mo-web delivery are
-  best-effort and never block or fail a run (a failed mo-web delivery sends
-  an ops alert; `mo_web_payload.json` in the user's artifacts can be re-POSTed).
+  best-effort and never block or fail a run (a failed user notification or
+  mo-web delivery sends an ops alert; `mo_web_payload.json` in the user's
+  artifacts can be re-POSTed).
 - **File-based configuration.** YAML, plus secret files or environment variables;
   no database — adequate for a small, fixed set of users on a weekly
   schedule.
