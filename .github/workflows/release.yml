@@ -136,14 +136,16 @@ jobs:
         with:
           generate_release_notes: true
 
-  # Renovate there bumps the image and merges, which deploys it. Its daily run
-  # is the fallback if this fails.
+  # Renovate in the deployment repo bumps the image and merges, which deploys
+  # it. Its daily run is the fallback if this fails. The repo is private: its
+  # name is a secret, so logs mask it.
   deploy:
     needs: publish
     runs-on: ubuntu-latest
     permissions: {}
     steps:
-      - name: Start Renovate in homelab-k8s
+      - name: Start Renovate in the deployment repo
         env:
           GH_TOKEN: ${{ secrets.HOMELAB_RENOVATE_TOKEN }}
-        run: gh api repos/malpiszon/homelab-k8s/actions/workflows/renovate.yml/dispatches -f ref=master
+          DEPLOY_REPO: ${{ secrets.HOMELAB_RENOVATE_REPO }}
+        run: gh api "repos/${DEPLOY_REPO}/actions/workflows/renovate.yml/dispatches" -f ref=master
