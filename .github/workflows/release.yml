@@ -135,3 +135,17 @@ jobs:
         uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           generate_release_notes: true
+
+  # Renovate in the deployment repo bumps the image and merges, which deploys
+  # it. Its daily run is the fallback if this fails. The repo is private: its
+  # name is a secret, so logs mask it.
+  deploy:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Start Renovate in the deployment repo
+        env:
+          GH_TOKEN: ${{ secrets.HOMELAB_RENOVATE_TOKEN }}
+          DEPLOY_REPO: ${{ secrets.HOMELAB_RENOVATE_REPO }}
+        run: gh api "repos/${DEPLOY_REPO}/actions/workflows/renovate.yml/dispatches" -f ref=master
