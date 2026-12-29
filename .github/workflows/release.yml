@@ -135,3 +135,15 @@ jobs:
         uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           generate_release_notes: true
+
+  # Renovate there bumps the image and merges, which deploys it. Its daily run
+  # is the fallback if this fails.
+  deploy:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Start Renovate in homelab-k8s
+        env:
+          GH_TOKEN: ${{ secrets.HOMELAB_RENOVATE_TOKEN }}
+        run: gh api repos/malpiszon/homelab-k8s/actions/workflows/renovate.yml/dispatches -f ref=master
