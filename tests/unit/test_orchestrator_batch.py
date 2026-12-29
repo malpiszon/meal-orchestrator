@@ -873,6 +873,51 @@ def test_batch_mode_falls_back_to_sync_when_batch_times_out(tmp_path, monkeypatc
     assert_run_id_only_in_field(discord.messages)
 
 
+def test_batch_failure_reason_reaches_ops_alert_and_metadata(tmp_path, monkeypatch) -> None:
+    from meal_orchestrator.config.models import ArtifactConfig
+
+    monkeypatch.setattr(
+        "meal_orchestrator.batch_coordinator.submit_batch", lambda rows, **_kwargs: "batch-1"
+    )
+    monkeypatch.setattr(
+        "meal_orchestrator.batch_coordinator.poll_until_terminal",
+        lambda *a, **k: {"status": "failed", "error": {"message": "Unsupported field."}},
+    )
+
+    class SyncFallbackLlmClient:
+        def generate(self, request, **_kwargs):
+            return LlmResult(
+                structured=week_assessment(request.payload.menu), model=request.model, attempt=1
+            )
+
+    monkeypatch.setenv("DISCORD_OPS_WEBHOOK_URL", "https://example.com/ops")
+    discord = FakeDiscordClient()
+    orchestrator = RunOrchestrator(
+        app_config=replace(
+            _batch_app_config(tmp_path),
+            artifacts=ArtifactConfig(path=tmp_path / "artifacts", retention_days=14, max_runs=10),
+        ),
+        users=[_user(tmp_path, "example")],
+        project_root=tmp_path,
+        provider_factory=lambda provider_id: RecordingProvider(),
+        llm_client=SyncFallbackLlmClient(),
+        email_client=FakeEmailClient(),
+        discord_client=discord,
+        capability_check=_no_capability_check,
+    )
+
+    results = orchestrator.run(RunOptions(week_start=date(2026, 6, 1), dry_run=False))
+
+    assert results[0].status == WorkflowStatus.COMPLETED
+    assert any(
+        m.description.endswith("batch batch-1 ended as failed: Unsupported field.")
+        for m in discord.messages
+    )
+    (metadata_path,) = (tmp_path / "artifacts").glob("*/metadata.json")
+    metadata = json.loads(metadata_path.read_text())
+    assert metadata["fallback_reason"] == "batch batch-1 ended as failed: Unsupported field."
+
+
 def test_batch_resume_deadline_counts_from_original_submission_not_resume_time(
     tmp_path, monkeypatch
 ) -> None:

@@ -60,6 +60,8 @@ def test_submit_batch_posts_one_row_per_request() -> None:
     assert body["endpoint"] == "/v1/chat/completions"
     assert [r["custom_id"] for r in body["requests"]] == ["run-1:alan", "run-1:bob"]
     assert body["requests"][0]["body"]["response_format"]["type"] == "json_schema"
+    # OpenRouter fails the whole batch if any row sets `provider`.
+    assert all("provider" not in r["body"] for r in body["requests"])
 
 
 def _http_error(code: int, reset_in: float | None = None) -> urllib.error.HTTPError:
