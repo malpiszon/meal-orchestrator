@@ -75,9 +75,10 @@ instead of treating it as an error.
   required) while synchronous calls still start from the Auto Router. An
   optional `llm.reasoning_effort` is sent to every model as OpenRouter's
   `reasoning.effort`; when omitted, the model's default applies. Since
-  requests set `provider.require_parameters`, setting it restricts routing
-  (including fallbacks, batch candidates and the Auto Router) to
-  models/providers that support reasoning; others fail with a 404.
+  synchronous requests set `provider.require_parameters`, setting it
+  restricts their routing (including fallbacks and the Auto Router) to
+  models/providers that support reasoning; others fail with a 404. Batch
+  requests can't set it: OpenRouter's batch API doesn't support it.
 - Email delivery via Resend, Discord notifications via webhooks (per-user and
   operational), both optional and independently configurable.
 - `--dry-run` mode that runs the full pipeline (including the LLM call)

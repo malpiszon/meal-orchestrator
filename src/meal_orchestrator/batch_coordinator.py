@@ -34,6 +34,7 @@ from meal_orchestrator.llm import (
     BatchRequestRow,
     BatchRowError,
     BatchStatus,
+    batch_error_message,
     batch_status,
     get_batch,
     parse_batch_results,
@@ -505,23 +506,25 @@ class BatchCoordinator:
         # delivery is idempotent (same idempotency_key across a resumed run_id),
         # so re-running delivery after a crash is safe, not just re-billable.
         if data is None or batch_status(data) != BatchStatus.COMPLETED:
+            final_status = batch_status(data).value if data is not None else "timed_out"
+            reason = f"batch {batch_id} ended as {final_status}"
+            error_message = batch_error_message(data) if data is not None else None
+            if error_message:
+                reason += f": {error_message}"
             logger.warning(
-                "openrouter batch did not complete usably; falling back to synchronous "
-                "processing%s",
-                " (see the saved batch artifact for full detail, e.g. an error/reason "
-                "field OpenRouter may have included)"
+                "openrouter %s; falling back to synchronous processing%s",
+                reason,
+                " (see the saved batch artifact for full detail)"
                 if batch_result_saved
                 else "",
                 extra={
                     "run_id": run_id,
                     "batch_id": batch_id,
-                    "status": batch_status(data).value if data is not None else "timed_out",
+                    "status": final_status,
                     "step": "batch_fallback",
                 },
             )
-            self._notify_fallback(
-                discord_client, run_id, f"batch {batch_id} did not complete in time or failed"
-            )
+            self._notify_fallback(discord_client, run_id, reason)
             results = process_pending_synchronously(
                 pending, max_concurrent_users, run_id, notify_ops
             )
@@ -534,10 +537,10 @@ class BatchCoordinator:
                 users=list(pending),
                 mode="batch_fallback",
                 batch_id=batch_id,
-                batch_status=batch_status(data).value if data is not None else "timed_out",
+                batch_status=final_status,
                 aggregate_usage=data.get("usage") if data is not None else None,
                 started_at=started_at,
-                fallback_reason="batch did not complete in time or failed",
+                fallback_reason=reason,
             )
             clear_state(self._state_dir)
             return results
@@ -794,7 +797,9 @@ class BatchCoordinator:
                 webhook_env=webhook_env,
                 run_id=run_id,
                 title="Batch processing fell back to synchronous",
-                description=f"Falling back to synchronous per-user calls: {reason}.",
+                description=truncate_description(
+                    f"Falling back to synchronous per-user calls: {reason.rstrip('.')}."
+                ),
                 color=COLOR_WARNING,
             ),
             step="batch_fallback",

@@ -79,12 +79,7 @@ def submit_batch(
             "endpoint": "/v1/chat/completions",
             "model": rows[0].model,
             "requests": [
-                {
-                    "custom_id": row.custom_id,
-                    "body": build_request_body(
-                        row.model, row.payload, reasoning_effort=reasoning_effort
-                    ),
-                }
+                {"custom_id": row.custom_id, "body": _row_body(row, reasoning_effort)}
                 for row in rows
             ],
         }
@@ -102,6 +97,14 @@ def submit_batch(
     batch_id = data["id"]
     logger.info("openrouter batch submitted: batch_id=%s rows=%d", batch_id, len(rows))
     return batch_id
+
+
+def _row_body(row: BatchRequestRow, reasoning_effort: str | None) -> dict[str, Any]:
+    body = build_request_body(row.model, row.payload, reasoning_effort=reasoning_effort)
+    # A row with `provider` fails the whole batch, and the batch-level `provider`
+    # accepts only `only` and `allow_fallbacks`, not `require_parameters`.
+    del body["provider"]
+    return body
 
 
 def _submit_retry_delay(exc: Exception, attempt: int) -> float:
@@ -145,6 +148,12 @@ def get_batch(
 
 def batch_status(batch_data: dict[str, Any]) -> BatchStatus:
     return BatchStatus(batch_data["status"])
+
+
+def batch_error_message(batch_data: dict[str, Any]) -> str | None:
+    """OpenRouter's reason for a failed batch, if it gave one."""
+    error = batch_data.get("error")
+    return error.get("message") if isinstance(error, dict) else None
 
 
 def parse_batch_results(

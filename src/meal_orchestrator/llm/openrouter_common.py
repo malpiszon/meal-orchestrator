@@ -156,7 +156,7 @@ def build_request_body(
     """Build the chat-completion request body for one model call.
 
     Shared by the synchronous client (`openrouter.py`) and the batch client
-    (`openrouter_batch.py`) so both send an identical request shape.
+    (`openrouter_batch.py`), which drops `provider`: batch rows can't set it.
     """
     body: dict[str, Any] = {
         "model": model,
